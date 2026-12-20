@@ -77,6 +77,10 @@ project URL + keys and any payment/AI provider keys the deployment uses.
 - Binary assets: images, videos, fonts, icons (`.png/.jpg/.mp4/.webm/.woff/.ico`
   etc.) — code still references them; restore your own copies under
   `src/assets/` and `public/` before building the full visual site
+- Favicon/logo PNG+ICO set (`public/favicon*`, `apple-touch-icon.png`,
+  `android-chrome-*.png`, `og-image.png`) is binary and excluded here;
+  `public/logo.svg` + `public/favicon.svg` are the source artwork to
+  regenerate them from (gradient squircle, play glyph + AI sparkle).
 - `node_modules`, build output, database data, user uploads
 
 ## License / purpose

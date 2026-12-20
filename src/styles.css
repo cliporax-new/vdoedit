@@ -563,3 +563,23 @@ html { scroll-behavior: smooth; }
   .res-chip { display:none; }
 }
 @media (prefers-reduced-motion: reduce){ .editor-mock:hover{ transform:none; } }
+
+/* Login page + brand polish (2026-12-21) */
+.login-shell{position:relative;overflow-x:clip;background:linear-gradient(180deg,#FAF9FF 0%,#F3EFFF 55%,#FAF9FF 100%)}
+.login-shell::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgb(124 58 237/.055) 1px,transparent 1px),linear-gradient(90deg,rgb(124 58 237/.055) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 30%,transparent 75%);pointer-events:none}
+.login-glow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(560px 340px at 12% -6%,rgb(124 58 237/.20),transparent 65%),radial-gradient(520px 320px at 92% 4%,rgb(217 70 239/.16),transparent 65%)}
+.login-panel{background:linear-gradient(150deg,#5B21B6 0%,#7C3AED 45%,#C026D3 100%)}
+.login-panel-grid{position:absolute;inset:0;background-image:linear-gradient(rgb(255 255 255/.07) 1px,transparent 1px),linear-gradient(90deg,rgb(255 255 255/.07) 1px,transparent 1px);background-size:38px 38px;mask-image:radial-gradient(ellipse 100% 90% at 20% 0%,#000 25%,transparent 80%)}
+.login-panel::after{content:"";position:absolute;right:-90px;top:-90px;width:300px;height:300px;border-radius:9999px;background:radial-gradient(circle,rgb(255 255 255/.28),transparent 65%);pointer-events:none}
+.login-grad-text{background:linear-gradient(90deg,#F0ABFC,#FDE68A);-webkit-background-clip:text;background-clip:text;color:transparent}
+.login-live-dot{width:8px;height:8px;border-radius:9999px;background:#34D399;box-shadow:0 0 0 0 rgb(52 211 153/.55);animation:login-pulse 2s infinite}
+@keyframes login-pulse{70%{box-shadow:0 0 0 7px rgb(52 211 153/0)}100%{box-shadow:0 0 0 0 rgb(52 211 153/0)}}
+.login-bar{flex:1;min-width:0;height:7px;border-radius:9999px;background:rgb(255 255 255/.22);overflow:hidden}
+.login-bar>span{display:block;height:100%;border-radius:9999px;background:linear-gradient(90deg,#34D399,#A7F3D0)}
+.login-card{animation:login-rise .55s cubic-bezier(.22,1,.36,1) both}
+.login-panel{animation:login-rise .55s cubic-bezier(.22,1,.36,1) both}
+@keyframes login-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.login-input{transition:border-color .2s,box-shadow .2s}
+.login-input:focus-visible{outline:none;border-color:#A855F7;box-shadow:0 0 0 4px rgb(168 85 247/.18)}
+.login-submit:active{transform:translateY(0) scale(.995)}
+@media (prefers-reduced-motion:reduce){.login-card,.login-panel,.login-live-dot{animation:none}.login-submit{transition:none}}

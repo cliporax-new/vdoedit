@@ -1,17 +1,1 @@
-{
-  "id": "/",
-  "name": "Screen Recorder AI",
-  "short_name": "Screen Recorder AI",
-  "description": "Detect and replace text in screen recordings and download the edited video.",
-  "start_url": "/",
-  "scope": "/",
-  "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#faf9f7",
-  "theme_color": "#faf9f7",
-  "icons": [
-    { "src": "/icons/screen-recorder-ai-icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icons/screen-recorder-ai-icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icons/screen-recorder-ai-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ]
-}
+{"background_color":"#FAF9FF","description":"Detect and replace text, numbers and percentages in screen recordings and download the edited video.","display":"standalone","icons":[{"sizes":"192x192","src":"/android-chrome-192x192.png","type":"image/png"},{"sizes":"512x512","src":"/android-chrome-512x512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"/icon-maskable-512.png","type":"image/png"}],"id":"/","name":"Screen Recording Editor AI","orientation":"portrait","scope":"/","short_name":"Screen Editor AI","start_url":"/","theme_color":"#7C3AED"}
