@@ -20,7 +20,7 @@ export function SiteHeader() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: state => state.location.pathname });
   const landing = pathname === "/";
-  return <header className="sticky top-0 z-40 border-b border-[#EAE6F5] bg-white/80 backdrop-blur-xl shadow-[0_10px_36px_-24px_rgb(76_29_149/0.45)]">
+  return <header className="sticky top-0 z-40 border-b border-[#E7E0FA] bg-white/80 backdrop-blur-xl shadow-[0_10px_36px_-24px_rgb(76_29_149/0.45)]">
     <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:px-6 xl:flex xl:py-5">
       <Link to="/" className="min-w-0"><BrandLogo /></Link>
       {landing && <nav aria-label="Explore" className="mx-auto hidden items-center gap-7 text-sm font-semibold xl:flex"><a href="#features" className="hover:text-primary">Features</a><a href="#workflow" className="hover:text-primary">How It Works</a><a href="#demo" className="hover:text-primary">Examples</a><a href="#pricing" className="flex items-center gap-2 hover:text-primary">Pricing <span className="rounded-full bg-accent px-2 py-1 text-xs text-accent-foreground">$1 / upload</span></a><a href="#faq" className="hover:text-primary">FAQ</a></nav>}
@@ -33,7 +33,7 @@ export function SiteHeader() {
           <Button asChild variant={pathname === "/editor" ? "secondary" : "ghost"} size="sm"><Link to="/editor" aria-current={pathname === "/editor" ? "page" : undefined} onClick={() => setMenuOpen(false)}><Clapperboard className="size-4" />Editor</Link></Button>
           {admin.data === true && <Button asChild variant={pathname === "/admin" ? "secondary" : "ghost"} size="sm"><Link to="/admin" aria-current={pathname === "/admin" ? "page" : undefined} onClick={() => setMenuOpen(false)}><ShieldCheck className="size-4" />Admin</Link></Button>}
           <Button asChild variant={pathname === "/wallet" ? "secondary" : "outline"} size="sm"><Link to="/wallet" aria-current={pathname === "/wallet" ? "page" : undefined} onClick={() => setMenuOpen(false)}><Wallet className="size-3.5" /><span>Wallet</span><span className="hidden sm:inline">{wallet.isError ? "—" : wallet.data == null ? "…" : formatUsd(wallet.data)}</span></Link></Button>
-          {landing && <Button asChild size="sm" className="bg-gradient-to-r from-[#7138F5] to-[#A855F7] shadow-[0_10px_24px_-10px_rgb(113_56_245/0.7)]"><Link to="/editor" onClick={() => setMenuOpen(false)}>Start Editing</Link></Button>}
+          {landing && <Button asChild size="sm" className="bg-gradient-to-r from-[#7C3AED] to-[#D946EF] shadow-[0_10px_24px_-10px_rgb(113_56_245/0.7)]"><Link to="/editor" onClick={() => setMenuOpen(false)}>Start Editing</Link></Button>}
           <Button size="icon" variant="ghost" aria-label="Sign out" disabled={signingOut} onClick={async () => {
             setSigningOut(true); setAuthError("");
             try {
@@ -46,7 +46,7 @@ export function SiteHeader() {
           }}><LogOut className="size-4" /></Button>
         </> : <>
           <Button asChild variant="outline" size="sm"><Link to="/login" search={{ mode: "login" }} onClick={() => setMenuOpen(false)}>Sign In</Link></Button>
-          <Button asChild size="sm" className="bg-gradient-to-r from-[#7138F5] to-[#A855F7] shadow-[0_10px_24px_-10px_rgb(113_56_245/0.7)]"><Link to="/login" search={{ mode: "signup" }} onClick={() => setMenuOpen(false)}>Start Editing <ArrowRight className="size-3.5" /></Link></Button>
+          <Button asChild size="sm" className="bg-gradient-to-r from-[#7C3AED] to-[#D946EF] shadow-[0_10px_24px_-10px_rgb(113_56_245/0.7)]"><Link to="/login" search={{ mode: "signup" }} onClick={() => setMenuOpen(false)}>Start Editing <ArrowRight className="size-3.5" /></Link></Button>
         </>}
       </nav>
       {authError && <p role="alert" className="w-full text-sm text-destructive">{authError}</p>}
