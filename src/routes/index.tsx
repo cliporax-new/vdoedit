@@ -312,40 +312,71 @@ function Landing() {
 }
 
 function HeroEditor() {
+  const beforeRows = [
+    { name: "Bangladesh", pct: "82.5%", w: "82.5%" },
+    { name: "India", pct: "74.8%", w: "74.8%", changed: true },
+    { name: "Pakistan", pct: "41.2%", w: "41.2%" },
+    { name: "Brazil", pct: "18.6%", w: "18.6%" },
+  ];
+  const afterRows = [
+    { name: "United States", pct: "82.5%", w: "82.5%", changed: true },
+    { name: "Bangladesh", pct: "64.1%", w: "64.1%" },
+    { name: "Pakistan", pct: "41.2%", w: "41.2%" },
+    { name: "Brazil", pct: "18.6%", w: "18.6%" },
+  ];
+  const pane = (title: string, rows: typeof beforeRows, balance: string, after: boolean) => (
+    <div className={`ba-pane ${after ? "ba-after" : "ba-before"}`}>
+      <div className="ba-head">
+        <span className={`ba-tag ${after ? "ba-tag-after" : ""}`}>{title}</span>
+        <span className="ba-insights">Reel insights</span>
+      </div>
+      <p className="ba-countries">Top countries</p>
+      <div className="ba-rows">
+        {rows.map((r) => (
+          <div key={r.name} className={`ba-row ${r.changed ? "ba-row-changed" : ""}`}>
+            <span className="ba-row-top"><span className="ba-country">{r.name}</span><span className="ba-pct">{r.pct}</span></span>
+            <span className="ba-track"><i style={{ width: r.w }} /></span>
+          </div>
+        ))}
+      </div>
+      <span className={`ba-balance ${after ? "ba-balance-new" : ""}`}>{balance}</span>
+    </div>
+  );
   return <div className="hero-editor-wrap">
     <div className="ai-badge float-soft" aria-hidden="true">AI</div>
     <div className="float-card float-card-a" aria-hidden="true"><BadgeCheck className="size-4 text-primary" /> Text replaced</div>
     <div className="float-card float-card-b" aria-hidden="true"><Radar className="size-4 text-primary" /> Tracking whole video</div>
-    <div className="editor-mock" role="img" aria-label="Editor preview showing a balance changed from $12,580 to $64,920">
+    <div className="editor-mock" role="img" aria-label="Editor preview showing India 74.8 percent replaced with United States 82.5 percent and a balance changed from $12,580 to $64,920">
       <div className="editor-top">
-        <span className="flex items-center gap-2 text-sm font-bold"><span className="play-dot"><Play className="size-3" /></span> Screen Recording Editor AI</span>
-        <span className="flex items-center gap-2"><span className="res-chip">1080p</span><span className="export-chip"><Download className="size-3.5" /> Export</span></span>
+        <span className="editor-title"><span className="play-dot"><Play className="size-3" /></span> Screen Recording Editor AI</span>
+        <span className="editor-actions"><span className="res-chip">1080p</span><span className="export-chip"><Download className="size-3.5" /> Export MP4</span></span>
       </div>
       <div className="editor-body">
         <div className="editor-side" aria-hidden="true">
           <span className="side-active"><Type className="size-4" /> Text Replace</span>
-          <span><Percent className="size-4" /> Progress Bar</span>
+          <span><Percent className="size-4" /> Progress</span>
           <span><Crosshair className="size-4" /> Tracking</span>
           <span><Volume2 className="size-4" /> Audio</span>
           <span><Download className="size-4" /> Export</span>
+          <span className="side-note"><Sparkles className="size-3.5" /> AI detection on</span>
         </div>
         <div className="editor-stage">
           <div className="ba-grid">
-            <div className="ba-pane ba-before"><span className="ba-tag">Before</span><span className="ba-balance">Balance: $12,580</span></div>
-            <div className="ba-pane ba-after"><span className="ba-tag ba-tag-after">After</span><span className="ba-balance ba-balance-new">Balance: $64,920</span></div>
+            {pane("Before", beforeRows, "Balance: $12,580", false)}
+            {pane("After", afterRows, "Balance: $64,920", true)}
           </div>
           <div className="replace-panel" aria-hidden="true">
-            <div className="replace-row"><span className="replace-label"><Type className="size-3.5" /> Text</span><span className="replace-field">India</span><ArrowRight className="size-4 text-primary" /><span className="replace-field replace-field-new">United States</span></div>
+            <div className="replace-row"><span className="replace-label"><Type className="size-3.5" /> Text</span><span className="replace-field">India</span><ArrowRight className="size-4 shrink-0 text-primary" /><span className="replace-field replace-field-new">United States</span><span className="replace-ok"><Check className="size-3.5" /> Applied</span></div>
             <div className="replace-row"><span className="replace-label"><Percent className="size-3.5" /> Value</span><span className="replace-field">74.8%</span><span className="pct-slider"><i /></span><span className="replace-field replace-field-new">82.5%</span></div>
           </div>
-          <div className="mt-4">
+          <div className="mock-progress">
             <div className="mb-1.5 flex justify-between text-xs font-bold"><span className="text-muted-foreground">Progress bar</span><span className="text-primary">82.5%</span></div>
             <div className="demo-bar"><div className="demo-bar-fill animate-bar" /></div>
           </div>
           <div className="timeline" aria-hidden="true">
             <span className="play-dot"><Play className="size-3" /></span>
             <span className="timeline-track"><i /></span>
-            <span className="text-xs font-semibold text-muted-foreground">0:00 / 2:34</span>
+            <span className="timeline-time">0:00 / 2:34</span>
           </div>
         </div>
       </div>

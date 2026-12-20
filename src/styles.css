@@ -484,3 +484,61 @@ html { scroll-behavior: smooth; }
 .sticky-cta-x { display:grid; place-items:center; width:2rem; height:2rem; border-radius:9999px; color:#6D28D9; }
 .sticky-cta-x:hover { background:#F3EFFF; }
 @media (prefers-reduced-motion: reduce){ .live-pulse,.sticky-cta{ animation:none !important; } }
+
+/* ===== 2026-12-20 hero mockup fix (Emma screenshot: overlaps + empty panes) ===== */
+.hero-editor-wrap { position:relative; padding:2.4rem 1.7rem 2rem 2.6rem; }
+.ai-badge { top:0; right:1.4rem; font-size:1.25rem; padding:.6rem 1rem; z-index:3; }
+.float-card-a { left:0; top:24%; z-index:3; }
+.float-card-b { right:0; bottom:5%; z-index:3; }
+.editor-mock { transform:none; }
+.editor-mock:hover { transform:translateY(-4px); }
+.editor-top { flex-wrap:nowrap; }
+.editor-title { display:flex; align-items:center; gap:.55rem; font-size:.9rem; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.editor-actions { display:flex; align-items:center; gap:.5rem; flex-shrink:0; }
+.export-chip { white-space:nowrap; background:linear-gradient(92deg,#7C3AED,#D946EF); box-shadow:0 10px 22px -10px rgb(217 70 239/.7); }
+.editor-body { grid-template-columns:9.6rem 1fr; }
+.editor-side { padding:1.1rem .75rem; }
+.editor-side span { white-space:nowrap; font-size:.8rem; }
+.editor-side span svg { flex-shrink:0; }
+.editor-side .side-note { margin-top:auto; font-size:.7rem; color:#a78bfa; padding:.5rem .6rem; }
+.ba-grid { gap:.9rem; }
+.ba-pane { min-height:0; display:flex; flex-direction:column; align-items:stretch; gap:.55rem; padding:.9rem .95rem; border-radius:1.1rem; }
+.ba-before { background:linear-gradient(165deg,#23204d,#171233 75%); color:#e0e7ff; }
+.ba-after { background:linear-gradient(165deg,#4c1d95,#2e1065 78%); color:#f5f3ff; box-shadow:0 0 0 2px #c026d3 inset,0 18px 34px -22px rgb(192 38 211/.8); }
+.ba-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+.ba-tag { position:static; }
+.ba-insights { font-size:.62rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:#a5b4fc; }
+.ba-after .ba-insights { color:#e9d5ff; }
+.ba-countries { font-size:.86rem; font-weight:800; color:#fff; margin:0; }
+.ba-rows { display:grid; gap:.5rem; }
+.ba-row { display:grid; gap:.22rem; padding:.38rem .5rem; border-radius:.6rem; background:rgb(255 255 255/.05); }
+.ba-row-changed { background:rgb(34 197 94/.14); box-shadow:0 0 0 1.5px rgb(34 197 94/.75) inset; }
+.ba-row-top { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; font-size:.74rem; font-weight:700; }
+.ba-country { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ba-pct { font-variant-numeric:tabular-nums; color:#c7d2fe; }
+.ba-row-changed .ba-pct { color:#4ade80; }
+.ba-track { display:block; height:.34rem; border-radius:99px; background:rgb(255 255 255/.16); overflow:hidden; }
+.ba-track i { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg,#818cf8,#c084fc); }
+.ba-after .ba-track i { background:linear-gradient(90deg,#a855f7,#e879f9); }
+.ba-row-changed .ba-track i { background:linear-gradient(90deg,#22c55e,#4ade80); }
+.ba-balance { align-self:flex-start; margin-top:.15rem; font-size:.8rem; }
+.replace-row { flex-wrap:nowrap; }
+.replace-field { white-space:nowrap; }
+.replace-ok { display:inline-flex; align-items:center; gap:.3rem; margin-left:auto; font-size:.72rem; font-weight:800; color:#047857; background:#ECFDF5; border-radius:9999px; padding:.3rem .65rem; white-space:nowrap; }
+.mock-progress { margin-top:1rem; }
+.timeline-time { font-size:.75rem; font-weight:700; color:#6b7280; white-space:nowrap; font-variant-numeric:tabular-nums; }
+@media (max-width:900px){
+  .hero-editor-wrap { padding:2.2rem .4rem 1.6rem .4rem; }
+  .float-card { display:none; }
+  .ai-badge { right:.6rem; font-size:1.05rem; padding:.5rem .85rem; }
+}
+@media (max-width:640px){
+  .editor-body { grid-template-columns:1fr; }
+  .editor-side { flex-direction:row; flex-wrap:nowrap; overflow-x:auto; padding:.7rem; }
+  .editor-side .side-note { display:none; }
+  .ba-grid { grid-template-columns:1fr; }
+  .editor-title { font-size:.8rem; }
+  .replace-ok { display:none; }
+  .replace-label { width:3.6rem; }
+}
+@media (prefers-reduced-motion: reduce){ .editor-mock:hover{ transform:none; } }
