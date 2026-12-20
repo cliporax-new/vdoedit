@@ -1,0 +1,13 @@
+.git
+**/.git
+.jj
+node_modules
+**/node_modules
+.output
+dist
+dist-ssr
+.nitro
+.tanstack
+.lovable
+*.log
+*.tsbuildinfo

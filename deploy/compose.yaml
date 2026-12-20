@@ -1,0 +1,44 @@
+services:
+  website:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    env_file: /etc/daniel-studio/website.env
+    dns:
+      - 1.1.1.1
+      - 9.9.9.9
+    ports:
+      - "127.0.0.1:3000:3000"
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - /etc/daniel-studio/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - website
+  bot:
+    profiles: [telegram]
+    build: ../services/telegram-bot
+    restart: unless-stopped
+    env_file: /etc/daniel-studio/bot.env
+    volumes:
+      - bot_data:/data
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  caddy_data:
+  caddy_config:
+  bot_data:

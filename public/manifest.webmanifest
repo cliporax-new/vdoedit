@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Screen Recorder AI",
+  "short_name": "Screen Recorder AI",
+  "description": "Detect and replace text in screen recordings and download the edited video.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#faf9f7",
+  "theme_color": "#faf9f7",
+  "icons": [
+    { "src": "/icons/screen-recorder-ai-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/screen-recorder-ai-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/screen-recorder-ai-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
