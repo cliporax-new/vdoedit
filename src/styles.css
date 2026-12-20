@@ -485,60 +485,81 @@ html { scroll-behavior: smooth; }
 .sticky-cta-x:hover { background:#F3EFFF; }
 @media (prefers-reduced-motion: reduce){ .live-pulse,.sticky-cta{ animation:none !important; } }
 
-/* ===== 2026-12-20 hero mockup fix (Emma screenshot: overlaps + empty panes) ===== */
-.hero-editor-wrap { position:relative; padding:2.4rem 1.7rem 2rem 2.6rem; }
-.ai-badge { top:0; right:1.4rem; font-size:1.25rem; padding:.6rem 1rem; z-index:3; }
-.float-card-a { left:0; top:24%; z-index:3; }
-.float-card-b { right:0; bottom:5%; z-index:3; }
-.editor-mock { transform:none; }
+/* ===== 2026-12-20 hero mockup overflow fix 2 (Emma screenshot: right side clipped) =====
+   Root cause was grid 1fr tracks sized by content min-width + nowrap replace rows
+   inside a ~560px hero column. Everything below is fluid: minmax(0,1fr),
+   min-width:0, compact type, container queries keyed to the mockup's own width. */
+.hero-editor-wrap { position:relative; container-type:inline-size; padding:2.6rem .9rem 2.2rem; max-width:100%; }
+.ai-badge { top:0; right:1.2rem; font-size:1.2rem; padding:.55rem .95rem; z-index:3; }
+.float-card-a { left:.9rem; top:.35rem; z-index:3; }
+.float-card-b { right:.9rem; bottom:.1rem; z-index:3; }
+.editor-mock { transform:none; width:100%; max-width:100%; }
 .editor-mock:hover { transform:translateY(-4px); }
-.editor-top { flex-wrap:nowrap; }
-.editor-title { display:flex; align-items:center; gap:.55rem; font-size:.9rem; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.editor-actions { display:flex; align-items:center; gap:.5rem; flex-shrink:0; }
+.editor-top { flex-wrap:nowrap; gap:.5rem; padding:.8rem .9rem; }
+.editor-title { display:flex; align-items:center; gap:.5rem; font-size:.86rem; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.editor-actions { display:flex; align-items:center; gap:.45rem; flex-shrink:0; }
 .export-chip { white-space:nowrap; background:linear-gradient(92deg,#7C3AED,#D946EF); box-shadow:0 10px 22px -10px rgb(217 70 239/.7); }
-.editor-body { grid-template-columns:9.6rem 1fr; }
-.editor-side { padding:1.1rem .75rem; }
-.editor-side span { white-space:nowrap; font-size:.8rem; }
+.editor-body { display:grid; grid-template-columns:7.9rem minmax(0,1fr); }
+.editor-side { padding:1rem .6rem; min-width:0; }
+.editor-side span { white-space:nowrap; font-size:.76rem; padding:.48rem .55rem; }
 .editor-side span svg { flex-shrink:0; }
-.editor-side .side-note { margin-top:auto; font-size:.7rem; color:#a78bfa; padding:.5rem .6rem; }
-.ba-grid { gap:.9rem; }
-.ba-pane { min-height:0; display:flex; flex-direction:column; align-items:stretch; gap:.55rem; padding:.9rem .95rem; border-radius:1.1rem; }
+.editor-side .side-note { margin-top:auto; font-size:.66rem; color:#a78bfa; padding:.5rem .55rem; }
+.editor-stage { padding:.85rem; min-width:0; }
+.ba-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.65rem; }
+.ba-pane { min-height:0; min-width:0; display:flex; flex-direction:column; align-items:stretch; gap:.5rem; padding:.75rem .8rem; border-radius:1.05rem; }
 .ba-before { background:linear-gradient(165deg,#23204d,#171233 75%); color:#e0e7ff; }
 .ba-after { background:linear-gradient(165deg,#4c1d95,#2e1065 78%); color:#f5f3ff; box-shadow:0 0 0 2px #c026d3 inset,0 18px 34px -22px rgb(192 38 211/.8); }
-.ba-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
-.ba-tag { position:static; }
-.ba-insights { font-size:.62rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:#a5b4fc; }
+.ba-head { display:flex; align-items:center; justify-content:space-between; gap:.4rem; min-width:0; }
+.ba-tag { position:static; flex-shrink:0; }
+.ba-insights { font-size:.58rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; color:#a5b4fc; white-space:nowrap; }
 .ba-after .ba-insights { color:#e9d5ff; }
-.ba-countries { font-size:.86rem; font-weight:800; color:#fff; margin:0; }
-.ba-rows { display:grid; gap:.5rem; }
-.ba-row { display:grid; gap:.22rem; padding:.38rem .5rem; border-radius:.6rem; background:rgb(255 255 255/.05); }
+.ba-countries { font-size:.82rem; font-weight:800; color:#fff; margin:0; white-space:nowrap; }
+.ba-rows { display:grid; gap:.45rem; }
+.ba-row { display:grid; gap:.2rem; padding:.34rem .45rem; border-radius:.6rem; background:rgb(255 255 255/.05); min-width:0; }
 .ba-row-changed { background:rgb(34 197 94/.14); box-shadow:0 0 0 1.5px rgb(34 197 94/.75) inset; }
-.ba-row-top { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; font-size:.74rem; font-weight:700; }
-.ba-country { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.ba-pct { font-variant-numeric:tabular-nums; color:#c7d2fe; }
+.ba-row-top { display:flex; justify-content:space-between; align-items:baseline; gap:.4rem; font-size:.72rem; font-weight:700; min-width:0; }
+.ba-country { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.ba-pct { font-variant-numeric:tabular-nums; color:#c7d2fe; flex-shrink:0; }
 .ba-row-changed .ba-pct { color:#4ade80; }
-.ba-track { display:block; height:.34rem; border-radius:99px; background:rgb(255 255 255/.16); overflow:hidden; }
+.ba-track { display:block; height:.32rem; border-radius:99px; background:rgb(255 255 255/.16); overflow:hidden; }
 .ba-track i { display:block; height:100%; border-radius:99px; background:linear-gradient(90deg,#818cf8,#c084fc); }
 .ba-after .ba-track i { background:linear-gradient(90deg,#a855f7,#e879f9); }
 .ba-row-changed .ba-track i { background:linear-gradient(90deg,#22c55e,#4ade80); }
-.ba-balance { align-self:flex-start; margin-top:.15rem; font-size:.8rem; }
-.replace-row { flex-wrap:nowrap; }
-.replace-field { white-space:nowrap; }
-.replace-ok { display:inline-flex; align-items:center; gap:.3rem; margin-left:auto; font-size:.72rem; font-weight:800; color:#047857; background:#ECFDF5; border-radius:9999px; padding:.3rem .65rem; white-space:nowrap; }
-.mock-progress { margin-top:1rem; }
-.timeline-time { font-size:.75rem; font-weight:700; color:#6b7280; white-space:nowrap; font-variant-numeric:tabular-nums; }
-@media (max-width:900px){
-  .hero-editor-wrap { padding:2.2rem .4rem 1.6rem .4rem; }
-  .float-card { display:none; }
-  .ai-badge { right:.6rem; font-size:1.05rem; padding:.5rem .85rem; }
-}
-@media (max-width:640px){
-  .editor-body { grid-template-columns:1fr; }
-  .editor-side { flex-direction:row; flex-wrap:nowrap; overflow-x:auto; padding:.7rem; }
-  .editor-side .side-note { display:none; }
-  .ba-grid { grid-template-columns:1fr; }
-  .editor-title { font-size:.8rem; }
+.ba-balance { align-self:flex-start; margin-top:.1rem; font-size:.76rem; white-space:nowrap; }
+.replace-panel { padding:.75rem .8rem; }
+.replace-row { flex-wrap:wrap; gap:.45rem; }
+.replace-label { width:3.9rem; flex-shrink:0; }
+.replace-field { white-space:nowrap; padding:.32rem .6rem; font-size:.8rem; }
+.replace-ok { display:inline-flex; align-items:center; gap:.3rem; margin-left:auto; font-size:.7rem; font-weight:800; color:#047857; background:#ECFDF5; border-radius:9999px; padding:.28rem .6rem; white-space:nowrap; }
+.pct-slider { min-width:2.6rem; }
+.mock-progress { margin-top:.9rem; }
+.timeline { gap:.6rem; }
+.timeline-track { min-width:0; }
+.timeline-time { font-size:.72rem; font-weight:700; color:#6b7280; white-space:nowrap; font-variant-numeric:tabular-nums; flex-shrink:0; }
+/* Narrow hero column (lg laptops / large tablets): compact, still side-by-side */
+@container (max-width:560px){
+  .editor-body { grid-template-columns:7rem minmax(0,1fr); }
+  .editor-side span { font-size:.7rem; padding:.44rem .45rem; gap:.4rem; }
+  .editor-stage { padding:.7rem; }
+  .ba-pane { padding:.65rem .65rem; }
+  .ba-countries { font-size:.76rem; }
+  .ba-row-top { font-size:.67rem; }
+  .ba-balance { font-size:.7rem; padding:.35rem .55rem; }
+  .replace-label { width:auto; }
+  .replace-field { font-size:.74rem; padding:.28rem .5rem; }
   .replace-ok { display:none; }
-  .replace-label { width:3.6rem; }
+  .editor-title { font-size:.78rem; }
+}
+/* Small widths: sidebar becomes a top row with all 5 items visible, panes stay paired */
+@container (max-width:470px){
+  .hero-editor-wrap { padding:2.3rem .2rem 1.4rem; }
+  .float-card { display:none; }
+  .ai-badge { right:.5rem; font-size:1rem; padding:.45rem .8rem; }
+  .editor-body { grid-template-columns:minmax(0,1fr); }
+  .editor-side { flex-direction:row; flex-wrap:wrap; padding:.6rem .7rem; gap:.3rem; }
+  .editor-side .side-note { display:none; }
+  .editor-stage { padding:.7rem; }
+  .ba-insights { display:none; }
+  .res-chip { display:none; }
 }
 @media (prefers-reduced-motion: reduce){ .editor-mock:hover{ transform:none; } }
