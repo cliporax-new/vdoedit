@@ -280,10 +280,10 @@ function Index() {
       const res = { boxes: sortReadingOrder(dedupeBoxes(sanitizeBoxes(found))) };
       const next: Edit[] = res.boxes.map((b) => {
         const style = analyzeBox(ctx, c.width, c.height, b);
-        const bar = parsePercent(b.text) !== null ? detectBar(ctx, c.width, c.height, style) : undefined;
+        const bar = parsePercent(b.text) !== null ? detectBar(ctx, c.width, c.height, style, parsePercent(b.text)) : undefined;
         // Short percentages can resemble another row (9.4%, 5.4%, 8.4%).
         // Follow their nearby row label instead, keeping the percentage offset.
-        const label = parsePercent(b.text) !== null ? res.boxes.filter(other => other !== b && parsePercent(other.text) === null && other.x < b.x - .15 && other.x >= (bar ? b.x + bar.dx0 - .03 : 0) && other.y <= b.y && b.y - other.y < .045).sort((a, z) => z.y - a.y)[0] : undefined;
+        const label = parsePercent(b.text) !== null ? res.boxes.filter(other => other !== b && parsePercent(other.text) === null && other.x < b.x - .15 && other.x >= (bar ? b.x + bar.dx0 - .03 : 0) && other.y <= b.y + .01 && b.y - other.y < .045).sort((a, z) => z.y - a.y)[0] : undefined;
         const context = label ? analyzeBox(ctx, c.width, c.height, label) : undefined;
         return {
         id: crypto.randomUUID(), original: b.text, replacement: b.text,
@@ -296,17 +296,20 @@ function Index() {
       next.length = 0; next.push(...dedupedNext);
       for (const e of next) {
         const bar = e.bar;
-        if (!bar || (parsePercent(e.original) ?? 0) < 98) continue;
-        const sibling = next.find(other => other !== e && other.bar && (parsePercent(other.original) ?? 100) < 98 && Math.abs(other.bar.dx0 + other.x - bar.dx0 - e.x) < .02);
-        if (sibling?.bar) e.bar = { ...bar, track: sibling.bar.track };
+        if (!bar || ((parsePercent(e.original) ?? 0) < 98 && !bar.trackGuessed)) continue;
+        const sibling = next.find(other => other !== e && other.bar && !other.bar.trackGuessed && (parsePercent(other.original) ?? 100) < 98 && Math.abs(other.bar.dx0 + other.x - bar.dx0 - e.x) < .02);
+        if (sibling?.bar) e.bar = { ...bar, track: sibling.bar.track, trackGuessed: false };
       }
       // A 0% row shows only its grey track; borrow the fill colour of a same-sized
-      // bar in the same column, otherwise leave that row's bar untouched.
+      // bar in the same column.
       for (const e of next) {
         const bar = e.bar;
         if (!bar || bar.fill) continue;
         const sibling = next.find(other => other.bar?.fill && Math.abs(other.bar.h - bar.h) <= bar.h * .35 && Math.abs(other.bar.dx0 + other.x - bar.dx0 - e.x) < .02 && Math.abs(other.bar.dx1 + other.x - bar.dx1 - e.x) < .03);
-        e.bar = sibling?.bar ? { ...bar, fill: sibling.bar.fill } : undefined;
+        // No sibling to borrow from: keep the bar and use the percentage
+        // text's own colour (TikTok white/black rows match) instead of
+        // dropping the bar so it never follows the new percentage.
+        e.bar = { ...bar, fill: sibling?.bar ? sibling.bar.fill : e.fg };
       }
       setEdits((p) => sortEditsReadingOrder([...p, ...next]));
       if (next.length === 0) setErr("No text found in the video at this time.");

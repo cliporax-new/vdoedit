@@ -77,10 +77,15 @@ export function guessWeight(text: string, coverage: number, bw: number, bh: numb
   const ctx = c.getContext("2d", { willReadFrequently: true });
   if (!ctx) return 400;
   const cover = (weight: number) => {
-    ctx.clearRect(0, 0, c.width, c.height);
     ctx.font = `${weight} 100px ${FONT}`;
     const m = ctx.measureText(text);
     const size = (100 * bh) / ((m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) || 70);
+    // The system font can be much wider than the recording's condensed font
+    // (TikTok digits especially): grow the canvas so ink is never clipped,
+    // which would undercount coverage and guess the weight too light.
+    const needW = Math.ceil(((m.width || bw) * size) / 100 + 16);
+    if (needW > c.width) { c.width = needW; }
+    ctx.clearRect(0, 0, c.width, c.height);
     ctx.font = `${weight} ${size}px ${FONT}`;
     ctx.fillStyle = "#000"; ctx.textBaseline = "middle";
     ctx.fillText(text, 4, c.height / 2);
@@ -182,9 +187,9 @@ export function analyzeBox(ctx: CanvasRenderingContext2D, W: number, H: number, 
       if (dd > maxDd) maxDd = dd;
       if (dd > edge) inkColors.push({ c: [d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0], dd });
     }
-    if (inkColors.length >= 8) {
+    if (inkColors.length >= 3) {
       inkColors.sort((a, z) => z.dd - a.dd);
-      const core = inkColors.slice(0, Math.max(8, Math.floor(inkColors.length * 0.3)));
+      const core = inkColors.slice(0, Math.max(3, Math.floor(inkColors.length * 0.3)));
       best = [0, 1, 2].map(c => { const v = core.map(q => q.c[c] ?? 0).sort((a, z) => a - z); return v[Math.floor(v.length / 2)] ?? 0; });
     }
     const span = Math.max(1, maxDd - edge);
@@ -567,8 +572,12 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
       }
       if (slot) drawEligibilityIcon(ctx, snapHalf(textX + slot.dx * bh), snapHalf(textY + slot.dy * bh), snapHalf(slot.r * bh), statusKind);
     }
-    const pct = e.bar && e.barOn !== false ? parsePercent(e.replacement) : null;
-    if (e.bar && pct !== null) drawBar(ctx, src, W, H, e.x, e.y, e.bar, pct, e.barAdjustments);
+    // A plain number typed over a percentage ("70" for "69.5%") still drives
+    // the bar; otherwise the bar stayed at the old value while the text moved.
+    const plainPct = parsePercent(e.original) !== null && /^\s*-?\d+(?:[.,]\d+)?\s*$/.test(e.replacement)
+      ? Math.min(100, Math.max(0, parseFloat(e.replacement.replace(",", ".")))) : null;
+    const pct = e.bar && e.barOn !== false ? parsePercent(e.replacement) ?? plainPct : null;
+    if (e.bar && pct !== null) drawBar(ctx, src, W, H, e.x, e.y, e.bar, pct, e.barAdjustments, key);
     const weight = e.weight ?? (e.bold ? 600 : 400);
     // Font layout depends only on box size + texts + weight, not on the frame:
     // measure once per edit instead of four measureText calls every frame.
@@ -598,7 +607,10 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
     // Never let a longer replacement overwrite a neighboring label or value.
     // Values at the right edge of a row (percentages, counts) are right-aligned
     // in apps: grow them leftward so icons such as a trailing chevron stay intact.
-    const rightAligned = e.x > .5 && e.x + e.w > .72;
+    // TikTok rows right-align the value over the bar's right end even when the
+    // value itself does not reach the frame's right edge.
+    const barRightAligned = !!e.bar && e.bar.dx1 > e.w - .045;
+    const rightAligned = barRightAligned || (e.x > .5 && e.x + e.w > .72);
     // Keep the original letter size; only shrink when text would leave the frame.
     // Respect the neighbour space only when it is meaningfully wider than the
     // original box; a tight maxWidth must not shrink the letter height.
@@ -612,11 +624,14 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
     ctx.font = `${weight} ${size}px ${FONT}`;
     ctx.fillStyle = e.fg;
     ctx.textBaseline = "alphabetic";
-    const left = rightAligned ? e.x * W + bw - inkW : e.x * W;
-    // Snap to half pixels: sub-pixel tracking jitter otherwise re-antialiases
-    // the letters differently every frame and the replacement flickers.
+    // Snap the anchor to half pixels: sub-pixel tracking jitter otherwise
+    // re-antialiases the letters differently every frame (flicker). For
+    // right-aligned values snap the right edge itself, then derive the origin
+    // from it — snapping the origin shifted the right edge by up to .25 px
+    // (the 880.21 vs 880 px failure) and the value drifted off its column.
     const snap = (v: number) => Math.round(v * 2) / 2;
-    ctx.fillText(e.replacement, snap(left + leftBearing), snap(baseline));
+    const originX = rightAligned ? snap(e.x * W + bw) - inkW + leftBearing : snap(e.x * W + leftBearing);
+    ctx.fillText(e.replacement, originX, snap(baseline));
   }
 }
 
@@ -858,6 +873,8 @@ export type Bar = {
   fx?: number;
   /** Only rounded recordings get rounded caps in the flat fallback drawing. */
   round?: boolean;
+  /** Track colour was guessed (100% row shows no track); a sibling row's real track wins. */
+  trackGuessed?: boolean;
 };
 
 /** Separate the bar's solid thickness from its recorded antialiased/blurred fringe. */
@@ -891,8 +908,16 @@ export function parsePercent(s: string): number | null {
  * of the label (Instagram) or just below the row spanning under it (TikTok).
  * A pixel belongs to a bar only when it differs from the pixels above AND below
  * it, so card margins, page backgrounds and vertical shadows never extend it.
+ *
+ * Fill/track segmentation is colour-agnostic: TikTok fills are often white on
+ * a dark track, black on a light track or plain grey — none of which has any
+ * chroma. The old chroma-only search found no bar at all for those rows (or
+ * sampled the fill colour as the "track" at 98-100%), so changing the
+ * percentage never moved the bar. Segments are split at the strongest colour
+ * transition and colours are the median of each segment's solid core, never
+ * an antialiased edge or a mean dragged by compression noise.
  */
-export function findBar(d: Uint8ClampedArray, w: number, h: number, W: number, H: number, box: Box): Bar | undefined {
+export function findBar(d: Uint8ClampedArray, w: number, h: number, W: number, H: number, box: Box, pct?: number | null): Bar | undefined {
   const tx = Math.round(box.x * W), ty0 = Math.round(box.y * H), ty1 = Math.round((box.y + box.h) * H);
   const bh = ty1 - ty0;
   if (bh < 3 || tx < W * 0.25) return undefined;
@@ -900,87 +925,190 @@ export function findBar(d: Uint8ClampedArray, w: number, h: number, W: number, H
   const px = (x: number, y: number) => { const i = (Math.max(0, Math.min(h - 1, y)) * w + x) * 4; return [d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0] as const; };
   const dist = (a: readonly number[], b: readonly number[]) => Math.abs((a[0] ?? 0) - (b[0] ?? 0)) + Math.abs((a[1] ?? 0) - (b[1] ?? 0)) + Math.abs((a[2] ?? 0) - (b[2] ?? 0));
   const chroma = (c: readonly number[]) => Math.max(...c) - Math.min(...c);
-  const visible = (x: number, y: number) => { const c = px(x, y); return dist(c, px(x, y - k)) > 6 && dist(c, px(x, y + k)) > 6; };
-  type Run = { y: number; a: number; b: number };
-  const search = (from: number, to: number, coloured: boolean) => {
-    let best: Run | undefined;
+  const bg = dominantColor(d, w, 0, Math.max(0, ty0 - bh), Math.max(1, tx), Math.min(h, ty1 + bh));
+  // The reference row above a TikTok bar is the label row: when the fill
+  // colour equals the text colour (white/black), ink columns above the bar
+  // made bar pixels "invisible". A pixel far from the card background is bar
+  // regardless of what sits above or below it.
+  const visible = (x: number, y: number) => {
+    const c = px(x, y);
+    return (dist(c, px(x, y - k)) > 6 && dist(c, px(x, y + k)) > 6) || dist(c, bg) > 36;
+  };
+  const medianOf = (values: number[]) => { const v = [...values].sort((a, z) => a - z); return v[Math.floor(v.length / 2)] ?? 0; };
+  const medianColour = (cols: readonly (readonly number[])[]) => [0, 1, 2].map(c => medianOf(cols.map(q => q[c] ?? 0)));
+
+  type Run = { y: number; a: number; b: number; zone: number };
+  const runs: Run[] = [];
+  const collect = (from: number, to: number, zone: number) => {
     for (let y = Math.max(0, from); y < Math.min(h, to); y++) {
       // Rows through the label stop at it; rows below it may run underneath it.
       const limit = y >= ty0 && y < ty1 ? tx : w;
-      let a = -1, colour = false;
+      let a = -1;
       for (let x = 0; x < limit; x++) {
         const on = visible(x, y) || (a >= 0 && [1, 2, 3, 4].some(step => x + step < limit && visible(x + step, y)));
         if (on && a < 0) a = x;
-        if (on && chroma(px(x, y)) > 50) colour = true;
         if ((!on || x === limit - 1) && a >= 0) {
           const b = on ? x : x - 1;
-          if (b > tx * .6 && (!best || b - a > best.b - best.a) && (coloured ? colour : uniform(y, a, b))) best = { y, a, b };
-          a = -1; colour = false;
+          if (b > tx * .6 && b - a + 1 >= W * .18) runs.push({ y, a, b, zone });
+          a = -1;
         }
       }
     }
-    return best && best.b - best.a >= W * (coloured ? .2 : .35) ? best : undefined;
   };
-  // A grey 0% track is one flat colour; words and separators are not.
-  const uniform = (y: number, a: number, b: number) => {
-    const values = Array.from({ length: b - a + 1 }, (_, i) => px(a + i, y));
-    const mid = values[Math.floor(values.length / 2)] ?? [0, 0, 0];
-    return values.filter(c => dist(c, mid) <= 14).length >= values.length * .85 && chroma(mid) <= 50;
-  };
-  const near = [ty0 - bh, ty1 + bh] as const, below = [ty1 + bh, ty1 + Math.ceil(bh * 2.5)] as const;
-  const best = search(...near, true) ?? search(...near, false) ?? search(...below, true) ?? search(...below, false);
-  if (!best) return undefined;
-  const bg = dominantColor(d, w, 0, Math.max(0, ty0 - bh), Math.max(1, tx), Math.min(h, ty1 + bh));
-  const up = (x: number) => px(x, best.y - k), down = (x: number) => px(x, best.y + k);
-  const extent = (x: number) => {
-    const refUp = up(x), refDown = down(x);
-    const on = (y: number) => { const c = px(x, y); return dist(c, refUp) > 6 && dist(c, refDown) > 6; };
-    let top = best.y, bot = best.y;
-    while (top > 0 && on(top - 1) && best.y - top < bh) top--;
-    while (bot < h - 1 && on(bot + 1) && bot - best.y < bh) bot++;
-    return { top, bot };
-  };
-  let fillEnd = best.a - 1;
-  for (let x = best.a; x <= best.b; x++) if (chroma(px(x, best.y)) > 50) fillEnd = x;
-  const hasFill = fillEnd >= best.a;
-  const hasTrack = fillEnd < best.b - Math.max(3, W * .02);
-  const columns = [hasFill ? Math.round((best.a + fillEnd) / 2) : -1, hasTrack ? Math.round((fillEnd + 1 + best.b) / 2) : -1].filter(x => x >= 0);
-  const spans = columns.map(extent);
-  const top = Math.min(...spans.map(s => s.top)), bot = Math.max(...spans.map(s => s.bot));
-  const thickness = bot - top + 1;
-  if (thickness > Math.max(5, bh * 2.4) || thickness < (hasFill ? 1 : 3)) return undefined;
-  const midY = Math.round((top + bot) / 2);
-  let peak = 0;
-  if (hasFill) { fillEnd = best.a - 1; for (let x = best.a; x <= best.b; x++) { const c = chroma(px(x, midY)); if (c > 50) { fillEnd = x; peak = Math.max(peak, c); } } }
-  const coreX = columns[0] ?? best.a;
-  const profileTop = Math.max(0, top - 2), profileBottom = Math.min(h - 1, bot + 2);
-  const refUp = up(coreX);
-  const profile = Array.from({ length: profileBottom - profileTop + 1 }, (_, i) => dist(px(coreX, profileTop + i), refUp));
-  const edges = measureBarEdges(profile);
-  // TikTok bars are about as thick as the value's letters (at half coverage;
-  // compression halos are wider). Anything taller is a block, not a bar.
-  if (edges.bottom - edges.top > Math.max(4, bh * 1.5)) return undefined;
-  if (!hasFill && edges.bottom - edges.top < 3) return undefined; // divider line, not a 0% track
-  const inset = Math.max(0, (thickness - (edges.bottom - edges.top)) / 2);
-  // Rounded caps cover visibly less height at their first column than in the body.
-  const cover = (x: number) => { let n = 0; for (let y = top; y <= bot; y++) n += Math.min(1, dist(px(x, y), up(x)) / Math.max(1, dist(px(coreX, midY), refUp))); return n; };
-  const round = thickness >= 5 && cover(best.a + 1) < cover(Math.min(best.b, best.a + thickness)) * .7;
-  // Average only the solid core so antialiased caps don't wash out the color.
-  let fr = 0, fg = 0, fb = 0, n = 0;
-  if (hasFill) for (let x = best.a; x <= fillEnd; x++) { const c = px(x, midY); if (chroma(c) >= peak * 0.8) { fr += c[0]; fg += c[1]; fb += c[2]; n++; } }
-  const trackEnd = Math.min(best.b, Math.max(fillEnd + 3, best.b - 1));
-  const track = hasTrack ? dominantColor(d, w, Math.max(best.a, fillEnd + 2), midY, trackEnd, midY + 1) : bg.map((v) => v * 0.94);
-  return {
-    dx0: (best.a - tx) / W, dx1: (best.b + 1 - tx) / W, dy: (top - ty0) / H, h: thickness / H,
-    fill: n ? hex([fr / n, fg / n, fb / n]) : "", track: hex(track), bg: hex(bg),
-    inset: inset / H, softness: edges.softness / H, fx: ((hasFill ? fillEnd + 1 : best.a) - tx) / W, round,
-  };
+  collect(ty0 - bh, ty1 + bh, 0);
+  collect(ty1 + bh, ty1 + Math.ceil(bh * 2.5), 1);
+  // One candidate per bar: rows of the same bar repeat the same run.
+  const candidates: Run[] = [];
+  for (const run of runs) {
+    if (candidates.some(c => Math.abs(c.a - run.a) <= 3 && Math.abs(c.b - run.b) <= 3 && Math.abs(c.y - run.y) <= bh)) continue;
+    candidates.push(run);
+  }
+  // Near rows first, then the longest span; a candidate that fails validation
+  // (divider, banner, text row) falls through to the next instead of giving up.
+  candidates.sort((p, q) => p.zone - q.zone || (q.b - q.a) - (p.b - p.a));
+
+  for (const best of candidates) {
+    const up = (x: number) => px(x, best.y - k), down = (x: number) => px(x, best.y + k);
+    const extent = (x: number) => {
+      const refUp = up(x), refDown = down(x);
+      const on = (y: number) => { const c = px(x, y); return (dist(c, refUp) > 6 && dist(c, refDown) > 6) || dist(c, bg) > 36; };
+      let top = best.y, bot = best.y;
+      while (top > 0 && on(top - 1) && best.y - top < bh) top--;
+      while (bot < h - 1 && on(bot + 1) && bot - best.y < bh) bot++;
+      return { top, bot };
+    };
+    const span = best.b - best.a + 1;
+    const sampleXs = [.2, .5, .8].map(f => Math.min(best.b, best.a + Math.floor(span * f)));
+    const spans = sampleXs.map(extent);
+    const top = Math.min(...spans.map(s => s.top)), bot = Math.max(...spans.map(s => s.bot));
+    const thickness = bot - top + 1;
+    if (thickness > Math.max(5, bh * 2.4) || thickness < 2) continue;
+    const midY = Math.round((top + bot) / 2);
+    // Coverage: a real bar is solid across its span; a text row is mostly gaps.
+    let covered = 0;
+    for (let x = best.a; x <= best.b; x++) if (visible(x, midY)) covered++;
+    if (covered < span * .82) continue;
+    // Column colour = per-channel median over the bar's rows, so soft top /
+    // bottom rows and single-pixel noise never become the sampled colour.
+    const colColour = (x: number) => medianColour(Array.from({ length: thickness }, (_, i) => px(x, top + i)));
+    const cols: (readonly number[])[] = [];
+    for (let x = best.a; x <= best.b; x++) cols.push(colColour(x));
+    // Best two-segment split by within-segment variance (prefix sums).
+    const pre = [0, 1, 2].map(() => new Float64Array(span + 1));
+    const pre2 = [0, 1, 2].map(() => new Float64Array(span + 1));
+    for (let i = 0; i < span; i++) for (let c = 0; c < 3; c++) {
+      const v = cols[i]?.[c] ?? 0;
+      (pre[c] as Float64Array)[i + 1] = (pre[c]?.[i] ?? 0) + v;
+      (pre2[c] as Float64Array)[i + 1] = (pre2[c]?.[i] ?? 0) + v * v;
+    }
+    const segVar = (from: number, to: number) => {
+      const n = to - from;
+      if (n <= 0) return 0;
+      let total = 0;
+      for (let c = 0; c < 3; c++) {
+        const sum = (pre[c]?.[to] ?? 0) - (pre[c]?.[from] ?? 0);
+        total += ((pre2[c]?.[to] ?? 0) - (pre2[c]?.[from] ?? 0)) - (sum * sum) / n;
+      }
+      return total;
+    };
+    let split = -1, splitCost = Infinity;
+    for (let s = 2; s <= span - 2; s++) {
+      const cost = segVar(0, s) + segVar(s, span);
+      if (cost < splitCost) { splitCost = cost; split = s; }
+    }
+    const coreMedian = (from: number, to: number) => {
+      // Solid core only: drop cap/transition columns at both segment ends.
+      const inset = Math.min(3, Math.floor((to - from) / 4));
+      const lo = from + inset, hi = Math.max(lo + 1, to - inset);
+      return medianColour(cols.slice(lo, hi));
+    };
+    const uniformShare = (from: number, to: number, colour: readonly number[]) => {
+      if (to <= from) return 1;
+      let n = 0;
+      for (let i = from; i < to; i++) if (dist(cols[i] ?? [0, 0, 0], colour) <= 30) n++;
+      return n / (to - from);
+    };
+    const expectedFx = pct !== null && pct !== undefined ? best.a + (span * pct) / 100 : null;
+    let fillEnd = best.a; // edge coordinate: first track column
+    let fillColour: number[] | null = null;
+    let trackColour: number[] | null = null;
+    let trackGuessed = false;
+    const whole = coreMedian(0, span);
+    const segmented = split > 0 && (() => {
+      const left = coreMedian(0, split), right = coreMedian(split, span);
+      return dist(left, right) > 36 && uniformShare(0, split, left) >= .8 && uniformShare(split, span, right) >= .8;
+    })();
+    if (segmented) {
+      fillEnd = best.a + split;
+      fillColour = coreMedian(0, split);
+      trackColour = coreMedian(split, span);
+      // A strong transition nowhere near the labelled percentage belongs to
+      // some other element, not this row's bar.
+      if (expectedFx !== null && pct !== null && pct !== undefined && pct > 2 && pct < 98
+        && Math.abs(fillEnd - expectedFx) > Math.max(14, span * .16)) continue;
+    } else {
+      // Gradient fills (Instagram) are not two flat segments; fall back to the
+      // last strongly coloured column as the fill end.
+      let chromaEnd = -1, peak = 0;
+      for (let i = 0; i < span; i++) { const c = chroma(cols[i] ?? [0, 0, 0]); if (c > 50) { chromaEnd = i; peak = Math.max(peak, c); } }
+      if (chromaEnd >= 1 && chromaEnd < span - 2) {
+        fillEnd = best.a + chromaEnd + 1;
+        const core = cols.slice(0, chromaEnd + 1).filter(c => chroma(c) >= peak * .8);
+        fillColour = medianColour(core.length ? core : cols.slice(0, chromaEnd + 1));
+        trackColour = coreMedian(chromaEnd + 1, span);
+      } else if (uniformShare(0, span, whole) >= .85) {
+        // One flat colour across the whole span: the labelled percentage says
+        // whether it is an empty track (0%) or a full fill (100%). Without a
+        // label keep the historical reading: an empty grey track.
+        if (pct !== null && pct !== undefined && pct >= 98) {
+          fillEnd = best.b + 1;
+          fillColour = whole;
+          trackColour = lum(bg[0] ?? 0, bg[1] ?? 0, bg[2] ?? 0) < 128 ? [47, 47, 47] : [232, 232, 232];
+          trackGuessed = true;
+        } else if (pct === null || pct === undefined || pct <= 2) {
+          fillEnd = best.a;
+          trackColour = whole;
+        } else continue; // mid percentage but no visible fill/track split: not this bar
+      } else continue;
+    }
+    if (!trackColour) continue;
+    const hasFill = fillColour !== null && fillEnd > best.a;
+    if (thickness < (hasFill ? 2 : 3)) continue;
+    const coreX = hasFill ? Math.round((best.a + fillEnd - 1) / 2) : Math.round((fillEnd + best.b) / 2);
+    const profileTop = Math.max(0, top - 2), profileBottom = Math.min(h - 1, bot + 2);
+    const coreColour = (hasFill ? fillColour : trackColour) ?? trackColour;
+    const refUp = dist(coreColour, bg) > 36 ? bg : up(coreX);
+    const profile = Array.from({ length: profileBottom - profileTop + 1 }, (_, i) => dist(px(coreX, profileTop + i), refUp));
+    const edges = measureBarEdges(profile);
+    // TikTok bars are about as thick as the value's letters (at half coverage;
+    // compression halos are wider). Anything taller is a block, not a bar.
+    if (edges.bottom - edges.top > Math.max(4, bh * 1.5)) continue;
+    if (!hasFill && edges.bottom - edges.top < 3) continue; // divider line, not a 0% track
+    const inset = Math.max(0, (thickness - (edges.bottom - edges.top)) / 2);
+    // Rounded caps cover visibly less height at their first column than in the
+    // body, measured against that column's own segment colour.
+    const cover = (x: number) => {
+      const target = (hasFill && x < fillEnd ? fillColour : trackColour) ?? trackColour;
+      const ref = dist(target, bg) > 36 ? bg : up(x);
+      const full = Math.max(1, dist(target, ref));
+      let n = 0;
+      for (let y = top; y <= bot; y++) n += Math.min(1, dist(px(x, y), ref) / full);
+      return n;
+    };
+    const round = thickness >= 5 && cover(best.a + 1) < cover(Math.min(best.b, best.a + thickness)) * .7;
+    return {
+      dx0: (best.a - tx) / W, dx1: (best.b + 1 - tx) / W, dy: (top - ty0) / H, h: thickness / H,
+      fill: hasFill && fillColour ? hex(fillColour) : "", track: hex(trackColour), bg: hex(bg),
+      inset: inset / H, softness: edges.softness / H, fx: (fillEnd - tx) / W, round,
+      ...(trackGuessed ? { trackGuessed: true } : {}),
+    };
+  }
+  return undefined;
 }
 
-export function detectBar(ctx: CanvasRenderingContext2D, W: number, H: number, box: Box): Bar | undefined {
-  return findBar(ctx.getImageData(0, 0, W, H).data, W, H, W, H, box);
+export function detectBar(ctx: CanvasRenderingContext2D, W: number, H: number, box: Box, pct?: number | null): Bar | undefined {
+  return findBar(ctx.getImageData(0, 0, W, H).data, W, H, W, H, box, pct);
 }
-
 const rgb = (c: string) => { const v = parseInt(c.replace("#", "").padEnd(6, "0").slice(0, 6), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
 
 /**
@@ -995,49 +1123,120 @@ export function rebuildBarStrip(orig: Uint8ClampedArray, base: Uint8ClampedArray
   g: { x0: number; x1: number; fillEnd: number; newEnd: number; cap: number; fill: string; track: string }) {
   const out = new Uint8ClampedArray(base);
   const { x0, x1, fillEnd, newEnd, cap } = g;
-  const hasFill = fillEnd - x0 >= cap * 2 + 2 && !!g.fill, hasTrack = x1 - fillEnd >= cap * 2 + 3;
-  let fillBodyMax = Math.floor(fillEnd - cap - 1);
-  if (fillBodyMax < x0 + 1) fillBodyMax = Math.floor((x0 + fillEnd) / 2);
-  // Stay a cap's width away from the recorded fill end: compression blurs fill colour into the track there.
-  const trackBodyMin = Math.ceil(fillEnd + cap), trackBodyMax = Math.max(trackBodyMin, Math.floor(x1 - cap - 1));
-  const shape = Math.max(0, Math.min(width - 1, Math.floor(hasFill ? (x0 + fillEnd) / 2 : (fillEnd + x1) / 2)));
-  const midRow = Math.floor(height / 2);
-  const at = (data: Uint8ClampedArray, x: number, y: number) => (y * width + x) * 4;
-  const core = [0, 1, 2].map(c => (orig[at(orig, shape, midRow) + c] ?? 0) - (base[at(base, shape, midRow) + c] ?? 0));
-  const coreLen = core.reduce((s, v) => s + v * v, 0) || 1;
+  const fillW = fillEnd - x0, trackW = x1 - fillEnd, newW = newEnd - x0;
+  const hasFillCols = fillW >= 2, hasTrackCols = trackW >= 2;
   const fillRgb = g.fill ? rgb(g.fill) : undefined, trackRgb = rgb(g.track);
-  const copy = (x: number, sx: number) => {
-    const s = Math.max(0, Math.min(width - 1, Math.round(sx)));
-    for (let y = 0; y < height; y++) for (let c = 0; c < 4; c++) out[at(out, x, y) + c] = orig[at(orig, s, y) + c] ?? 0;
+  const clampX = (x: number) => Math.max(0, Math.min(width - 1, Math.round(x)));
+  const shape = clampX(hasFillCols ? (x0 + fillEnd) / 2 : hasTrackCols ? (fillEnd + x1) / 2 : (x0 + x1) / 2);
+  const midRow = Math.floor(height / 2);
+  const at = (x: number, y: number) => (y * width + x) * 4;
+  const core = [0, 1, 2].map(c => (orig[at(shape, midRow) + c] ?? 0) - (base[at(shape, midRow) + c] ?? 0));
+  const coreLen = core.reduce((s, v) => s + v * v, 0) || 1;
+  // Vertical coverage profile of the recorded bar (solid core, soft fringe
+  // rows, nothing outside): painting with it keeps the exact recorded
+  // thickness and blur instead of a synthetic rectangle.
+  const alphaAt = (sx: number, y: number) => {
+    const s = clampX(sx);
+    let a = 0;
+    for (let c = 0; c < 3; c++) a += ((orig[at(s, y) + c] ?? 0) - (base[at(s, y) + c] ?? 0)) * (core[c] ?? 0);
+    return Math.max(0, Math.min(1, a / coreLen));
   };
-  const paint = (x: number, colour: number[] | undefined) => {
+  const profile = Array.from({ length: height }, (_, y) => alphaAt(shape, y));
+  const copy = (x: number, sx: number) => {
+    const s = clampX(sx);
+    for (let y = 0; y < height; y++) for (let c = 0; c < 4; c++) out[at(x, y) + c] = orig[at(s, y) + c] ?? 0;
+  };
+  const blend = (x: number, colour: number[] | undefined, alphas: number[]) => {
     if (!colour) return;
     for (let y = 0; y < height; y++) {
-      const o = at(orig, shape, y), b = at(base, x, y);
-      let a = 0; for (let c = 0; c < 3; c++) a += ((orig[o + c] ?? 0) - (base[at(base, shape, y) + c] ?? 0)) * (core[c] ?? 0);
-      a = Math.max(0, Math.min(1, a / coreLen));
-      for (let c = 0; c < 3; c++) out[b + c] = (base[b + c] ?? 0) + ((colour[c] ?? 0) - (base[b + c] ?? 0)) * a;
+      const a = Math.max(0, Math.min(1, alphas[y] ?? 0));
+      if (!a) continue;
+      for (let c = 0; c < 3; c++) out[at(x, y) + c] = (out[at(x, y) + c] ?? 0) + ((colour[c] ?? 0) - (out[at(x, y) + c] ?? 0)) * a;
     }
   };
-  const newFill = newEnd - x0 >= 1;
+  const paint = (x: number, colour: number[] | undefined, scale = 1) =>
+    blend(x, colour, profile.map(a => a * scale));
+  // A uniform segment is painted with its exact sampled (median core) colour,
+  // so compression noise in any single recorded column cannot shift the new
+  // bar's colour. A gradient segment keeps copying its recorded columns.
+  const uniform = (from: number, to: number, colour: number[] | undefined) => {
+    if (!colour) return false;
+    if (to - from < 2) return true;
+    for (let x = Math.ceil(from); x < to; x += Math.max(1, Math.floor((to - from) / 24))) {
+      const i = at(clampX(x), midRow);
+      const dd = Math.abs((orig[i] ?? 0) - (colour[0] ?? 0)) + Math.abs((orig[i + 1] ?? 0) - (colour[1] ?? 0)) + Math.abs((orig[i + 2] ?? 0) - (colour[2] ?? 0));
+      if (dd > 40) return false;
+    }
+    return true;
+  };
+  const fillUniform = uniform(x0, fillEnd, fillRgb);
+  const trackUniform = uniform(fillEnd, x1, trackRgb);
+  let fillBodyMax = Math.floor(fillEnd - cap - 1);
+  if (fillBodyMax < x0 + 1) fillBodyMax = shape;
+  // Stay a cap's width away from the recorded fill end: compression blurs fill colour into the track there.
+  const trackBodyMin = Math.ceil(fillEnd + cap), trackBodyMax = Math.max(trackBodyMin, Math.floor(x1 - cap - 1));
+  const paintTrack = (x: number, scale: number) => {
+    const c = x + .5;
+    if (scale >= .99 && hasTrackCols && x1 - c <= cap) copy(x, Math.max(x, Math.min(trackBodyMin, x1 - 1)));
+    else if (trackUniform || !hasTrackCols) paint(x, trackRgb, scale);
+    else if (scale >= .99) copy(x, Math.max(trackBodyMin, Math.min(x, trackBodyMax)));
+    else paint(x, trackRgb, scale);
+  };
   for (let x = 0; x < width; x++) {
+    // Never paint outside the recorded footprint: the old paint path filled
+    // columns left of the bar start, extending it with a ghost edge.
+    const overlap = Math.min(x + 1, x1) - Math.max(x, x0);
+    if (overlap <= 0) continue;
     const c = x + .5, dEnd = newEnd - c;
-    if (newFill && dEnd > -3) {
-      if (dEnd <= cap) {
-        if (hasFill && (dEnd > 0 || hasTrack)) copy(x, fillEnd - dEnd - .5);
-        else if (dEnd > 0) paint(x, fillRgb); else if (hasTrack) copy(x, Math.max(x, trackBodyMin)); else paint(x, trackRgb);
-      } else if (hasFill) copy(x, Math.min(x, fillBodyMax));
-      else paint(x, fillRgb);
-    } else if (hasTrack) {
-      if (x1 - c <= cap) copy(x, Math.max(x, trackBodyMin));
-      else if (!newFill && c - x0 < cap) copy(x, Math.max(trackBodyMin, Math.min(width - 1, x1 - (c - x0) - .5)));
-      else copy(x, Math.max(trackBodyMin, Math.min(x, trackBodyMax)));
-    } else paint(x, trackRgb);
+    const fillCover = Math.max(0, Math.min(x + 1, newEnd) - Math.max(x, x0));
+    if (fillCover <= 0) {
+      // Track column. Shrinking the percentage repaints every old fill column
+      // with the exact track colour, so no ghost fill survives.
+      if (newW < .5 && hasTrackCols && c - x0 < cap && overlap >= .99)
+        copy(x, Math.max(trackBodyMin, Math.min(width - 1, x1 - (c - x0) - .5))); // rounded left track cap
+      else paintTrack(x, overlap);
+      continue;
+    }
+    if (newW < cap * 1.5 && fillRgb) {
+      // Small fill: left and right caps overlap. The pill shape is the lesser
+      // of the two recorded cap coverages, over the track.
+      paintTrack(x, overlap);
+      const endSrc = fillEnd - dEnd - .5;
+      const alphas = Array.from({ length: height }, (_, y) => {
+        const left = hasFillCols && x < fillEnd ? alphaAt(x, y) : (profile[y] ?? 0);
+        const right = hasFillCols && endSrc >= x0 ? alphaAt(endSrc, y) : (profile[y] ?? 0);
+        return Math.min(left, right) * fillCover;
+      });
+      blend(x, fillRgb, alphas);
+      continue;
+    }
+    if (fillCover < overlap) {
+      // Column straddling the new fill end: track underneath, fill blended by
+      // its exact horizontal coverage so the width lands within a pixel.
+      paintTrack(x, overlap);
+      const endSrc = fillEnd - dEnd - .5;
+      const alphas = Array.from({ length: height }, (_, y) =>
+        (hasFillCols && endSrc >= x0 ? alphaAt(endSrc, y) : (profile[y] ?? 0)) * fillCover);
+      blend(x, fillRgb, alphas);
+      continue;
+    }
+    // Solid fill column.
+    const endSrc = fillEnd - dEnd - .5;
+    if (overlap >= .99 && dEnd <= cap && hasFillCols && endSrc >= x0) copy(x, endSrc); // recorded end cap shape
+    else if (overlap >= .99 && c - x0 < cap && hasFillCols && fillUniform) copy(x, Math.min(x, shape)); // recorded left cap
+    else if (fillUniform || !hasFillCols) paint(x, fillRgb, overlap);
+    else if (overlap >= .99) copy(x, Math.min(x, fillBodyMax)); // gradient body
+    else paint(x, fillRgb, overlap);
   }
   return out;
 }
+// Rebuilt bar strips cached per edit: rebuilding from each frame's compressed
+// pixels made the bar colour/thickness shimmer (flicker) while preview and
+// export disagreed. Reuse the strip while the recorded bar barely changes;
+// it still translates with tracking/slide, and any real screen change rebuilds.
+const barStripCache = new WeakMap<object, { sig: string; original: Uint8ClampedArray; image: ImageData }>();
 
-export function drawBar(ctx: CanvasRenderingContext2D, src: CanvasRenderingContext2D | null, W: number, H: number, tx: number, ty: number, bar: Bar, pct: number, adjustments?: BarAdjustments) {
+export function drawBar(ctx: CanvasRenderingContext2D, src: CanvasRenderingContext2D | null, W: number, H: number, tx: number, ty: number, bar: Bar, pct: number, adjustments?: BarAdjustments, cacheKey?: object) {
   const x0 = (tx + bar.dx0) * W, x1 = (tx + bar.dx1) * W, y = (ty + bar.dy) * H, h = bar.h * H;
   const settings = resolveBarAdjustments(adjustments);
   const adjusted = settings.x !== 0 || settings.y !== 0 || settings.thickness !== 100 || settings.blur !== 0 || settings.brightness !== 100;
@@ -1055,14 +1254,26 @@ export function drawBar(ctx: CanvasRenderingContext2D, src: CanvasRenderingConte
         const f = (py + 3) / (height + 5), i = (py * width + px) * 4;
         for (let c = 0; c < 3; c++) patch.data[i + c] = (above[px * 4 + c] ?? 0) * (1 - f) + (below[px * 4 + c] ?? 0) * f;
       }
-      ctx.putImageData(patch, left, top);
       if (bar.fx !== undefined) {
         // Rebuild from the recording's own pixels: no new shape, colour or thickness.
-        const rebuilt = rebuildBarStrip(original, patch.data, width, height, {
-          x0: x0 - left, x1: x1 - left, fillEnd: (tx + bar.fx) * W - left, newEnd: x0 - left + (x1 - x0) * pct / 100,
-          cap: Math.max(2, Math.round(h)), fill: bar.fill, track: bar.track,
-        });
-        const image = new ImageData(rebuilt, width, height);
+        const sig = [W, H, width, height, pct, bar.dx0, bar.dx1, bar.dy, bar.h, bar.fx, bar.fill, bar.track,
+          Math.round((x0 - left) * 4), Math.round((y - top) * 4)].join("|");
+        const cached = cacheKey ? barStripCache.get(cacheKey) : undefined;
+        let image: ImageData | undefined;
+        if (cached?.sig === sig && cached.original.length === original.length) {
+          let delta = 0, samples = 0;
+          for (let i = 0; i < original.length; i += 16) { delta += Math.abs((original[i] ?? 0) - (cached.original[i] ?? 0)); samples++; }
+          if (samples > 0 && delta / samples < 1.5) image = cached.image;
+        }
+        if (!image) {
+          const rebuilt = rebuildBarStrip(original, patch.data, width, height, {
+            x0: x0 - left, x1: x1 - left, fillEnd: (tx + bar.fx) * W - left, newEnd: x0 - left + (x1 - x0) * pct / 100,
+            cap: Math.max(2, Math.round(h)), fill: bar.fill, track: bar.track,
+          });
+          image = new ImageData(rebuilt, width, height);
+          if (cacheKey) barStripCache.set(cacheKey, { sig, original, image });
+        }
+        if (adjusted) ctx.putImageData(patch, left, top); // restore old footprint before the offset layer
         if (!adjusted || typeof document === "undefined") { ctx.putImageData(image, left, top); return; }
         const layer = document.createElement("canvas");
         layer.width = width; layer.height = height;
@@ -1074,9 +1285,9 @@ export function drawBar(ctx: CanvasRenderingContext2D, src: CanvasRenderingConte
         ctx.restore();
         return;
       }
+      ctx.putImageData(patch, left, top);
     }
   } else { ctx.fillStyle = bar.bg; ctx.fillRect(x0, y, x1 - x0, h); }
-  if (!bar.fill) return;
   const inset = Math.min(h / 3, (bar.inset ?? 0) * H), thickness = (h - inset * 2) * settings.thickness / 100;
   const softness = (bar.softness ?? 0) * H + settings.blur;
   const filtered = softness > 0 || settings.brightness !== 100;
@@ -1089,6 +1300,8 @@ export function drawBar(ctx: CanvasRenderingContext2D, src: CanvasRenderingConte
   };
   ctx.fillStyle = bar.track; shape(x0, x1 - x0);
   const fw = (x1 - x0) * pct / 100;
-  if (fw > 0) { ctx.fillStyle = bar.fill; shape(x0, fw); }
+  // Track always paints (covers the old fill even if the fill colour is
+  // unknown); fill paints only with a sampled colour.
+  if (fw > 0 && bar.fill) { ctx.fillStyle = bar.fill; shape(x0, fw); }
   if (filtered) ctx.restore(); // brightness/blur never affect the percentage text
 }
