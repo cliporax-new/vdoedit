@@ -483,6 +483,7 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
       ctx.restore();
       continue;
     }
+    const statusKind = eligibilityIconKind(e.original, e.replacement);
     const pad = Math.max(3, Math.round(bh * 0.35));
     // Intersect with the frame instead of clamping the origin: while the
     // screen slides, part of the edit is off-frame and the erase patch must
@@ -490,9 +491,13 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
     const rawX = Math.round(e.x * W) - pad, rawY = Math.round(e.y * H) - pad;
     const x = Math.max(0, rawX), y = Math.max(0, rawY);
     const w = Math.min(W, rawX + Math.round(bw) + pad * 2) - x, h = Math.min(H, rawY + Math.round(bh) + pad * 2) - y;
-    if (w < 2 || h < 2) continue;
+    // The text box can slide fully off-frame while the status icon left of it
+    // is still on screen: keep drawing (and covering) the icon then, or the
+    // recorded red icon flashes for the last slide frames.
+    const patchVisible = w >= 2 && h >= 2;
+    if (!patchVisible && !statusKind) continue;
     const customBg = e.bgAuto !== undefined && e.bg.toLowerCase() !== e.bgAuto.toLowerCase();
-    if (src && !customBg) {
+    if (patchVisible && src && !customBg) {
       const input = src.getImageData(x, y, w, h).data;
       const cached = patches.get(key);
       // Reuse the erase patch while the frame barely changes: rebuilding it
@@ -514,10 +519,9 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
         patches.set(key, { w, h, input: new Uint8ClampedArray(input), image: patch });
       }
       ctx.putImageData(patch, x, y);
-    } else {
+    } else if (patchVisible) {
       ctx.fillStyle = e.bg; ctx.fillRect(Math.round(e.x * W) - 2, Math.round(e.y * H) - 2, Math.round(bw) + 4, Math.round(bh) + 4);
     }
-    const statusKind = eligibilityIconKind(e.original, e.replacement);
     if (statusKind) {
       const textX = e.x * W, textY = e.y * H;
       const snapHalf = (v: number) => Math.round(v * 2) / 2;
@@ -674,6 +678,49 @@ export function posAt(e: Edit, t: number): { x: number; y: number } | null {
         return { x: prev.x + (next.x - prev.x) * f, y: prev.y + (next.y - prev.y) * f };
       }
     }
+    // Slide edge: the template text leaves the frame a few frames before the
+    // screen (and the status icon left of the text) is fully gone, so matching
+    // stops while the original is still visible at the edge. Follow the slide
+    // out (or in) with its measured deceleration for those frames instead of
+    // exposing the original. Only a fast, consistent move already at the edge
+    // extrapolates; a screen cut or a stationary disappearance stays hidden.
+    const extrapolate = (anchor: number, dir: 1 | -1) => {
+      const a = tr[anchor], b = tr[anchor - dir], c = tr[anchor - 2 * dir];
+      if (!a?.v || !b?.v || !c?.v || !point) return null;
+      const dt1 = Math.abs(b.t - a.t), dt2 = Math.abs(c.t - b.t);
+      if (dt1 <= 0 || dt1 > 0.05 || dt2 <= 0 || dt2 > 0.05) return null;
+      // Travel steps: dir 1 = sliding out (anchor last seen), -1 = sliding in.
+      const s1 = dir === 1 ? { x: a.x - b.x, y: a.y - b.y } : { x: b.x - a.x, y: b.y - a.y };
+      const s2 = dir === 1 ? { x: b.x - c.x, y: b.y - c.y } : { x: c.x - b.x, y: c.y - b.y };
+      if (s1.x * s2.x + s1.y * s2.y <= 0) return null;
+      const vx = s1.x / dt1, vy = s1.y / dt1;
+      if (Math.hypot(vx, vy) < 0.8) return null;
+      const atEdge = dir === 1
+        ? (vx > 0.8 && a.x + e.w > 0.8) || (vx < -0.8 && a.x < 0.2) || (vy > 0.8 && a.y + e.h > 0.8) || (vy < -0.8 && a.y < 0.2)
+        : (vx > 0.8 && a.x < 0.25) || (vx < -0.8 && a.x + e.w > 0.75) || (vy > 0.8 && a.y < 0.25) || (vy < -0.8 && a.y + e.h > 0.75);
+      if (!atEdge) return null;
+      const gap = dir === 1 ? point.t - a.t : a.t - point.t;
+      if (gap <= 0 || gap > 0.12) return null;
+      const steps = Math.max(1, Math.round(gap / dt1));
+      if (steps > 8) return null;
+      const ratio = Math.hypot(s1.x, s1.y) / Math.max(1e-9, Math.hypot(s2.x, s2.y));
+      const decay = Math.max(0.55, Math.min(0.95, dir === 1 ? ratio : 1 / Math.max(ratio, 1e-9)));
+      let x = a.x, y = a.y;
+      for (let k = 1; k <= steps; k++) {
+        const f = dir === 1 ? decay ** k : decay ** -k;
+        x += dir * s1.x * f; y += dir * s1.y * f;
+      }
+      // The icon left of the text outlives the text box at the right edge.
+      const allow = 4.5 * e.h;
+      if (x + e.w < -allow || x > 1 + allow || y + e.h < -allow || y > 1 + allow) return null;
+      return { x, y };
+    };
+    let lastSeen = lo - 1;
+    while (lastSeen >= 0 && !tr[lastSeen]?.v && lo - lastSeen <= 9) lastSeen--;
+    if (lastSeen >= 0 && tr[lastSeen]?.v) { const p = extrapolate(lastSeen, 1); if (p) return p; }
+    let firstSeen = lo;
+    while (firstSeen < tr.length && !tr[firstSeen]?.v && firstSeen - lo <= 9) firstSeen++;
+    if (firstSeen < tr.length && tr[firstSeen]?.v) { const p = extrapolate(firstSeen, -1); if (p) return p; }
     return null;
   }
   const first = tr[0], last = tr[tr.length - 1];

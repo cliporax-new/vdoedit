@@ -465,3 +465,59 @@ describe("slide transition replacement", () => {
     expect(ctx.fillText.mock.calls[0]?.[1]).toBeGreaterThan(940);
   });
 });
+
+describe("slide-out edge extrapolation (exported-video red-icon flash)", () => {
+  // Measured from Emma's exported video: the Branded content panel slides
+  // right at 60fps, text x .116 -> .934 in 7 frames, then the template is
+  // off-frame while the status icon is still visible for 4 more frames.
+  const xs = [.116, .197, .352, .513, .647, .765, .863, .934];
+  const track = [
+    ...xs.map((x, i) => ({ t: 45 + i / 60, x, y: .21, v: true, frame: true })),
+    ...[8, 9, 10, 11, 12].map((i) => ({ t: 45 + i / 60, x: .934, y: .21, v: false, frame: true })),
+  ];
+  const status = { ...edit, original: "Ineligible", replacement: "Eligible", x: .116, y: .21, w: .18, h: .017, track };
+  it("follows the decelerating slide past the last matched frame", () => {
+    // Actual text positions in the export: .987, 1.023, 1.050 (icon still on
+    // screen); a linear extrapolation would overshoot to 1.005/1.076/1.147.
+    expect(posAt(status, 45 + 8 / 60)?.x).toBeCloseTo(.987, 2);
+    expect(posAt(status, 45 + 9 / 60)?.x).toBeCloseTo(1.023, 2);
+    expect(posAt(status, 45 + 10 / 60)?.x).toBeCloseTo(1.050, 2);
+  });
+  it("stops once the icon has left the frame too", () => {
+    expect(posAt(status, 45 + 12 / 60)).toBeNull();
+  });
+  it("does not extrapolate a stationary disappearance or a mid-screen cut", () => {
+    const still = { ...status, track: [
+      { t: 45, x: .116, y: .21, v: true, frame: true },
+      { t: 45 + 1 / 60, x: .116, y: .21, v: false, frame: true },
+      { t: 45 + 2 / 60, x: .116, y: .21, v: false, frame: true },
+    ] };
+    expect(posAt(still, 45 + 1 / 60)).toBeNull();
+    const cut = { ...status, track: [
+      { t: 45, x: .3, y: .21, v: true, frame: true },
+      { t: 45 + 1 / 60, x: .45, y: .21, v: true, frame: true },
+      { t: 45 + 2 / 60, x: .55, y: .21, v: true, frame: true },
+      { t: 45 + 3 / 60, x: .55, y: .21, v: false, frame: true },
+    ] };
+    expect(posAt(cut, 45 + 3 / 60)).toBeNull();
+  });
+  it("draws and covers the status icon when the text box is fully off-frame", () => {
+    const strokes: string[] = [];
+    const ctx = {
+      font: "", fillStyle: "", strokeStyle: "", lineWidth: 0, lineCap: "", lineJoin: "", textBaseline: "",
+      fillRect: vi.fn(), fillText: vi.fn(), save: vi.fn(), restore: vi.fn(),
+      beginPath: vi.fn(), arc: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+      stroke() { strokes.push(this.strokeStyle); },
+      measureText(text: string) {
+        const size = Number.parseFloat(this.font.split(" ")[1] ?? "0");
+        return { width: text.length * size * .55, actualBoundingBoxLeft: 0, actualBoundingBoxRight: text.length * size * .55, actualBoundingBoxAscent: size * .7, actualBoundingBoxDescent: 0 };
+      },
+    };
+    // x=1.02: erase patch has no visible pixels, but the icon at ~.95 must
+    // still be covered and redrawn green instead of flashing the recorded red.
+    drawEdits(ctx as unknown as CanvasRenderingContext2D, null, 1206, 2622,
+      [{ ...status, track: undefined, t0: 16, x: 1.02 }], 16);
+    expect(strokes).toContain("#22c55e");
+    expect(ctx.fillRect).toHaveBeenCalled();
+  });
+});
