@@ -411,3 +411,57 @@ describe("detection reading order and recall", () => {
     expect((out[0]?.x ?? 0) + (out[0]?.w ?? 0)).toBeLessThanOrEqual(1);
   });
 });
+
+describe("slide transition replacement", () => {
+  it("bridges a slide dropout along the motion, but not a screen cut", () => {
+    const sliding = { ...edit, track: [
+      { t: 16, x: .6, y: .2, v: true, frame: true },
+      { t: 16 + 1 / 30, x: .6, y: .2, v: false, frame: true },
+      { t: 16 + 2 / 30, x: .8, y: .2, v: true, frame: true },
+    ] };
+    expect(posAt(sliding, 16 + 1 / 30)?.x).toBeCloseTo(.7);
+    const cut = { ...edit, track: [
+      { t: 16, x: .1, y: .2, v: true, frame: true },
+      { t: 16 + 1 / 30, x: .1, y: .2, v: false, frame: true },
+      { t: 16 + 2 / 30, x: .8, y: .2, v: true, frame: true },
+    ] };
+    expect(posAt(cut, 16 + 1 / 30)).toBeNull();
+  });
+  it("keeps the erase patch aligned when the edit is partly off the left edge", () => {
+    const getImageData = vi.fn((x: number, y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(20) }));
+    const putImageData = vi.fn();
+    const ctx = {
+      font: "", fillStyle: "", textBaseline: "", fillRect: vi.fn(), fillText: vi.fn(), putImageData,
+      createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+      measureText(text: string) {
+        const size = Number.parseFloat(this.font.split(" ")[1] ?? "0");
+        return { width: text.length * size * .55, actualBoundingBoxLeft: 0, actualBoundingBoxRight: text.length * size * .55, actualBoundingBoxAscent: size * .7, actualBoundingBoxDescent: 0 };
+      },
+    };
+    const src = { getImageData };
+    // x=-20px, box 100px wide, pad 7: visible patch is x 0..87, not a shifted 114px patch.
+    drawEdits(ctx as unknown as CanvasRenderingContext2D, src as unknown as CanvasRenderingContext2D,
+      1000, 1000, [{ ...edit, x: -.02, y: .2, w: .1, h: .02, original: "India", replacement: "Uk" }], 16);
+    expect(getImageData.mock.calls[0]?.[0]).toBe(0);
+    expect(getImageData.mock.calls[0]?.[2]).toBe(87);
+    expect(putImageData.mock.calls[0]?.[1]).toBe(0);
+    expect(ctx.fillText).toHaveBeenCalled();
+  });
+  it("still draws Eligible + green check while sliding off the right edge", () => {
+    const strokes: string[] = [];
+    const ctx = {
+      font: "", fillStyle: "", strokeStyle: "", lineWidth: 0, lineCap: "", lineJoin: "", textBaseline: "",
+      fillRect: vi.fn(), fillText: vi.fn(), save: vi.fn(), restore: vi.fn(),
+      beginPath: vi.fn(), arc: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+      stroke() { strokes.push(this.strokeStyle); },
+      measureText(text: string) {
+        const size = Number.parseFloat(this.font.split(" ")[1] ?? "0");
+        return { width: text.length * size * .55, actualBoundingBoxLeft: 0, actualBoundingBoxRight: text.length * size * .55, actualBoundingBoxAscent: size * .7, actualBoundingBoxDescent: 0 };
+      },
+    };
+    drawEdits(ctx as unknown as CanvasRenderingContext2D, null, 1000, 1000,
+      [{ ...edit, x: .97, y: .3, w: .12, h: .02, original: "Ineligible", replacement: "Eligible" }], 16);
+    expect(strokes).toContain("#22c55e");
+    expect(ctx.fillText.mock.calls[0]?.[1]).toBeGreaterThan(940);
+  });
+});

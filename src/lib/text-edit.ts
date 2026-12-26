@@ -436,6 +436,16 @@ export function drawEligibilityIcon(ctx: CanvasRenderingContext2D, cx: number, c
 // with tracking exactly and never flickers from per-frame scan jitter.
 const statusIconSlots = new WeakMap<Edit, { dx: number; dy: number; r: number }>();
 
+// Per-edit layout/icon caches: export redraws the same edits every frame, so
+// font measuring and icon background sampling must not repeat per frame.
+const layoutCache = new WeakMap<Edit, { sig: string; size: number; oAsc: number; nw: number; inkW: number; leftBearing: number }>();
+const iconBgCache = new WeakMap<Edit, { cx: number; cy: number; r: number; bg: string }>();
+
+/** True when any enabled edit is visible at t; export skips all edit work otherwise. */
+export function hasVisibleEdits(edits: Edit[], t: number) {
+  return edits.some((e) => e.enabled && t >= e.start && t <= e.end && posAt(e, t) !== null);
+}
+
 /**
  * Draws replacements. `src` is the clean current frame. Only the original
  * letters are erased; the background around and under them is preserved.
@@ -469,8 +479,12 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
       continue;
     }
     const pad = Math.max(3, Math.round(bh * 0.35));
-    const x = Math.max(0, Math.round(e.x * W) - pad), y = Math.max(0, Math.round(e.y * H) - pad);
-    const w = Math.min(W - x, Math.round(bw) + pad * 2), h = Math.min(H - y, Math.round(bh) + pad * 2);
+    // Intersect with the frame instead of clamping the origin: while the
+    // screen slides, part of the edit is off-frame and the erase patch must
+    // stay aligned with the visible remainder (canvas clips the rest).
+    const rawX = Math.round(e.x * W) - pad, rawY = Math.round(e.y * H) - pad;
+    const x = Math.max(0, rawX), y = Math.max(0, rawY);
+    const w = Math.min(W, rawX + Math.round(bw) + pad * 2) - x, h = Math.min(H, rawY + Math.round(bh) + pad * 2) - y;
     if (w < 2 || h < 2) continue;
     const customBg = e.bgAuto !== undefined && e.bg.toLowerCase() !== e.bgAuto.toLowerCase();
     if (src && !customBg) {
@@ -496,8 +510,7 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
       }
       ctx.putImageData(patch, x, y);
     } else {
-      const fx = Math.max(0, Math.round(e.x * W) - 2), fy = Math.max(0, Math.round(e.y * H) - 2);
-      ctx.fillStyle = e.bg; ctx.fillRect(fx, fy, Math.round(bw) + 4, Math.round(bh) + 4);
+      ctx.fillStyle = e.bg; ctx.fillRect(Math.round(e.x * W) - 2, Math.round(e.y * H) - 2, Math.round(bw) + 4, Math.round(bh) + 4);
     }
     const statusKind = eligibilityIconKind(e.original, e.replacement);
     if (statusKind) {
@@ -512,7 +525,10 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
           const found = findStatusIconSlot(region.data, rx1 - rx0, ry1 - ry0, rx0, ry0, textX, textY, bh, statusKind);
           if (found) {
             slot = { dx: (found.cx - textX) / bh, dy: (found.cy - textY) / bh, r: found.r / bh };
-            statusIconSlots.set(key, slot);
+            // Cache only a fully visible icon; a slide-clipped scan would
+            // freeze wrong geometry for every later frame.
+            if (found.cx - found.r >= 0 && found.cx + found.r <= W && found.cy - found.r >= 0 && found.cy + found.r <= H)
+              statusIconSlots.set(key, slot);
             // Cover the recorded icon with the sampled background around it.
             const bg = dominantColor(region.data, rx1 - rx0);
             const padIcon = Math.max(2, found.r * 0.3);
@@ -531,13 +547,22 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
           slot.r * bh * 2 + 4, slot.r * bh * 2 + 4);
       } else if (slot && src) {
         const cx = textX + slot.dx * bh, cy = textY + slot.dy * bh, r = slot.r * bh;
-        const rx0 = Math.max(0, Math.floor(cx - r * 1.6)), ry0 = Math.max(0, Math.floor(cy - r * 1.6));
-        const rx1 = Math.min(W, Math.ceil(cx + r * 1.6)), ry1 = Math.min(H, Math.ceil(cy + r * 1.6));
-        if (rx1 > rx0 && ry1 > ry0) {
-          const region = src.getImageData(rx0, ry0, rx1 - rx0, ry1 - ry0);
-          ctx.fillStyle = hex(dominantColor(region.data, rx1 - rx0));
-          const padIcon = Math.max(2, r * 0.3);
+        const padIcon = Math.max(2, r * 0.3);
+        const cachedBg = iconBgCache.get(key);
+        if (cachedBg && cachedBg.cx === Math.round(cx) && cachedBg.cy === Math.round(cy) && cachedBg.r === Math.round(r)) {
+          // Icon has not moved: reuse the sampled background, no pixel readback.
+          ctx.fillStyle = cachedBg.bg;
           ctx.fillRect(cx - r - padIcon, cy - r - padIcon, (r + padIcon) * 2, (r + padIcon) * 2);
+        } else {
+          const rx0 = Math.max(0, Math.floor(cx - r * 1.6)), ry0 = Math.max(0, Math.floor(cy - r * 1.6));
+          const rx1 = Math.min(W, Math.ceil(cx + r * 1.6)), ry1 = Math.min(H, Math.ceil(cy + r * 1.6));
+          if (rx1 > rx0 && ry1 > ry0) {
+            const region = src.getImageData(rx0, ry0, rx1 - rx0, ry1 - ry0);
+            const bg = hex(dominantColor(region.data, rx1 - rx0));
+            iconBgCache.set(key, { cx: Math.round(cx), cy: Math.round(cy), r: Math.round(r), bg });
+            ctx.fillStyle = bg;
+            ctx.fillRect(cx - r - padIcon, cy - r - padIcon, (r + padIcon) * 2, (r + padIcon) * 2);
+          }
         }
       }
       if (slot) drawEligibilityIcon(ctx, snapHalf(textX + slot.dx * bh), snapHalf(textY + slot.dy * bh), snapHalf(slot.r * bh), statusKind);
@@ -545,19 +570,31 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
     const pct = e.bar && e.barOn !== false ? parsePercent(e.replacement) : null;
     if (e.bar && pct !== null) drawBar(ctx, src, W, H, e.x, e.y, e.bar, pct, e.barAdjustments);
     const weight = e.weight ?? (e.bold ? 600 : 400);
-    let size = matchFontSize((font, text) => { ctx.font = font; return ctx.measureText(text); }, weight, e.original, bw, bh);
-    ctx.font = `${weight} ${size}px ${FONT}`;
-    // Size from the original letters, then keep the original baseline. Only the
-    // part above the baseline is capped (capitals/symbols cannot grow taller);
-    // descenders such as g, p, y may hang below it like in the recording.
-    const originalMetrics = ctx.measureText(e.original);
-    const oAsc = originalMetrics.actualBoundingBoxAscent || size * 0.7, oDesc = originalMetrics.actualBoundingBoxDescent || 0;
-    const baseline = e.y * H + oAsc;
-    const replacementAscent = ctx.measureText(e.replacement).actualBoundingBoxAscent;
-    if (replacementAscent > oAsc * 1.02 && replacementAscent > 0) {
-      size *= oAsc / replacementAscent; ctx.font = `${weight} ${size}px ${FONT}`;
+    // Font layout depends only on box size + texts + weight, not on the frame:
+    // measure once per edit instead of four measureText calls every frame.
+    const sig = [W, H, bw, bh, weight, e.original, e.replacement].join("|");
+    let layout = layoutCache.get(key);
+    if (!layout || layout.sig !== sig) {
+      let size = matchFontSize((font, text) => { ctx.font = font; return ctx.measureText(text); }, weight, e.original, bw, bh);
+      ctx.font = `${weight} ${size}px ${FONT}`;
+      // Size from the original letters, then keep the original baseline. Only the
+      // part above the baseline is capped (capitals/symbols cannot grow taller);
+      // descenders such as g, p, y may hang below it like in the recording.
+      const originalMetrics = ctx.measureText(e.original);
+      const oAsc = originalMetrics.actualBoundingBoxAscent || size * 0.7;
+      const replacementAscent = ctx.measureText(e.replacement).actualBoundingBoxAscent;
+      if (replacementAscent > oAsc * 1.02 && replacementAscent > 0) {
+        size *= oAsc / replacementAscent; ctx.font = `${weight} ${size}px ${FONT}`;
+      }
+      const mt0 = ctx.measureText(e.replacement);
+      layout = { sig, size, oAsc, nw: mt0.width,
+        inkW: (mt0.actualBoundingBoxLeft || 0) + (mt0.actualBoundingBoxRight || mt0.width),
+        leftBearing: mt0.actualBoundingBoxLeft || 0 };
+      layoutCache.set(key, layout);
     }
-    const nw = ctx.measureText(e.replacement).width;
+    let size = layout.size;
+    const baseline = e.y * H + layout.oAsc;
+    const nw = layout.nw;
     // Never let a longer replacement overwrite a neighboring label or value.
     // Values at the right edge of a row (percentages, counts) are right-aligned
     // in apps: grow them leftward so icons such as a trailing chevron stay intact.
@@ -567,16 +604,19 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
     // original box; a tight maxWidth must not shrink the letter height.
     const neighbourW = e.maxWidth && e.maxWidth * W >= bw * 1.5 ? e.maxWidth * W : Infinity;
     const maxW = rightAligned ? Math.max(bw, e.x * W + bw - 2) : Math.max(bw, Math.min(W - e.x * W - 2, neighbourW));
-    if (nw > maxW) { size *= maxW / nw; ctx.font = `${weight} ${size}px ${FONT}`; }
-    const mt = ctx.measureText(e.replacement);
+    let inkW = layout.inkW, leftBearing = layout.leftBearing;
+    if (nw > maxW) {
+      const scale = maxW / nw;
+      size *= scale; inkW *= scale; leftBearing *= scale;
+    }
+    ctx.font = `${weight} ${size}px ${FONT}`;
     ctx.fillStyle = e.fg;
     ctx.textBaseline = "alphabetic";
-    const inkW = (mt.actualBoundingBoxLeft || 0) + (mt.actualBoundingBoxRight || mt.width);
     const left = rightAligned ? e.x * W + bw - inkW : e.x * W;
     // Snap to half pixels: sub-pixel tracking jitter otherwise re-antialiases
     // the letters differently every frame and the replacement flickers.
     const snap = (v: number) => Math.round(v * 2) / 2;
-    ctx.fillText(e.replacement, snap(left + (mt.actualBoundingBoxLeft || 0)), snap(baseline));
+    ctx.fillText(e.replacement, snap(left + leftBearing), snap(baseline));
   }
 }
 
@@ -607,9 +647,18 @@ export function posAt(e: Edit, t: number): { x: number; y: number } | null {
     for (let k = lo - 3; prev && !prev.v && k >= lo - 4 && k >= 0; k--) prev = tr[k];
     let next = tr[lo];
     for (let k = lo + 1; next && !next.v && k <= lo + 3 && k < tr.length; k++) next = tr[k];
-    if (point && prev?.v && next?.v && next.t - prev.t <= 0.12 &&
-        Math.abs(next.x - prev.x) < 0.01 && Math.abs(next.y - prev.y) < 0.01)
-      return { x: prev.x, y: prev.y };
+    if (point && prev?.v && next?.v && next.t - prev.t <= 0.12) {
+      if (Math.abs(next.x - prev.x) < 0.01 && Math.abs(next.y - prev.y) < 0.01)
+        return { x: prev.x, y: prev.y };
+      // Slide dropout: the text reappears a short, continuous move away.
+      // Interpolate along that move so the replacement rides the slide
+      // instead of exposing the original for a frame or two. A jump farther
+      // than this is a screen cut, not a slide, and stays hidden.
+      if (Math.abs(next.x - prev.x) <= 0.35 && Math.abs(next.y - prev.y) <= 0.12) {
+        const f = (point.t - prev.t) / (next.t - prev.t);
+        return { x: prev.x + (next.x - prev.x) * f, y: prev.y + (next.y - prev.y) * f };
+      }
+    }
     return null;
   }
   const first = tr[0], last = tr[tr.length - 1];
@@ -753,10 +802,14 @@ export async function trackEdits(src: string, edits: Edit[], fps: number, onProg
       if (unchanged && last) { it.pts.push({ ...last, t: frameTime }); continue; }
       // Text still absent and its whole column unchanged: same answer, skip the costly search.
       const tw = Math.round((it.e.context ?? it.e).w * f.w);
-      if (!it.e.image && !it.seen && last && !last.v && prior && columnSame(f.g, prior, f.w, f.h, it.tx - 12, it.tx + tw + 12)) { it.pts.push({ ...last, t: frameTime }); continue; }
-      // Predict where scrolling has carried the text since the previous frame.
-      const dt = it.lt >= 0 ? Math.min(.1, Math.max(0, frameTime - it.lt)) : 0;
-      const predicted = it.seen ? { x: Math.round(it.px + it.vx * dt), y: Math.round(it.py + it.vy * dt) } : undefined;
+      const sinceSeen = it.lt >= 0 ? frameTime - it.lt : Infinity;
+      if (!it.e.image && !it.seen && sinceSeen > 0.5 && last && !last.v && prior && columnSame(f.g, prior, f.w, f.h, it.tx - 12, it.tx + tw + 12)) { it.pts.push({ ...last, t: frameTime }); continue; }
+      // Predict where scrolling/sliding has carried the text. Keep predicting
+      // for half a second after a dropout so a slide can be reacquired along
+      // its motion instead of only in the original column.
+      const predicted = it.lt >= 0 && sinceSeen <= 0.5
+        ? { x: Math.round(it.px + it.vx * Math.min(sinceSeen, .35)), y: Math.round(it.py + it.vy * Math.min(sinceSeen, .35)) }
+        : undefined;
       // The full-column shape recovery is the slow part; while text is absent run it every other frame.
       let best = it.matcher.find(f, { x: it.px, y: it.py }, it.tx, it.seen, it.thr, it.seen || k % 2 === 0, !it.e.image, { predicted, pictureArea: !!it.e.image });
       // A picture area already on screen may blur while scrolling: accept a looser match,
@@ -769,14 +822,17 @@ export async function trackEdits(src: string, edits: Edit[], fps: number, onProg
       let sx = best.x, sy = best.y;
       if (ok) {
         // Sub-pixel position so replacements do not jitter up and down by a tracking pixel.
-        const r = it.matcher.refine(f, best.x, best.y, !!it.e.image);
+        const th = Math.round((it.e.context ?? it.e).h * f.h);
+        const r = it.matcher.refine(f, best.x, best.y, !!it.e.image || best.x < 0 || best.y < 0 || best.x + tw > f.w || best.y + th > f.h);
         sx += r.dx; sy += r.dy;
-        if (it.seen && dt > 0) {
-          const nvx = (sx - it.px) / dt, nvy = (sy - it.py) / dt;
+        if (it.seen && sinceSeen > 0 && sinceSeen <= 0.12) {
+          const nvx = (sx - it.px) / sinceSeen, nvy = (sy - it.py) / sinceSeen;
           it.vx = it.vx * .3 + nvx * .7; it.vy = it.vy * .3 + nvy * .7;
-        } else { it.vx = 0; it.vy = 0; }
+        } else if (!it.seen && sinceSeen > 0.5) { it.vx = 0; it.vy = 0; }
         it.px = best.x; it.py = best.y; it.lt = frameTime;
-      } else { it.vx = 0; it.vy = 0; it.lt = -1; }
+      }
+      // On a miss keep velocity + last-seen time: the next frames may still
+      // reacquire the text along its slide motion (see predicted above).
       it.seen = ok;
       const b = it.e.context ?? it.e;
       it.pts.push({ t: frameTime, x: sx / f.w + it.e.x - b.x, y: sy / f.h + it.e.y - b.y, v: ok, frame: true });

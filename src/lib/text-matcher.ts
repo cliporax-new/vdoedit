@@ -196,10 +196,31 @@ export function compileTextMatcher(tpl: Float32Array, width: number, height: num
         return search(frame, previous.x - 1, previous.x + 1, previous.y - 1, previous.y + 1, best, threshold, opts.pictureArea);
       }
       if (seen) {
-        // Fast scrolling: cover both the last spot and where the motion predicts it now.
+        // Fast scrolling/sliding: cover both the last spot and where the motion predicts it now.
         const p = opts.predicted ?? previous;
         const horizontal = opts.pictureArea ? 60 : 10;
         best = searchNear(frame, Math.min(previous.x, p.x) - horizontal, Math.max(previous.x, p.x) + horizontal, Math.min(previous.y, p.y) - 60, Math.max(previous.y, p.y) + 60, p, threshold, best, opts.pictureArea);
+        if (!opts.pictureArea && best.s > threshold) {
+          // A screen slide moves text sideways far faster than a scroll: the
+          // first slide frame has no velocity yet and can jump tens of pixels.
+          // Widen the sideways window around the prediction before giving up,
+          // so the replacement rides the slide instead of vanishing and
+          // exposing the original text (and its status icon) mid-transition.
+          best = searchNear(frame, Math.min(previous.x, p.x) - 72, Math.max(previous.x, p.x) + 72, Math.min(previous.y, p.y) - 60, Math.max(previous.y, p.y) + 60, p, threshold, best);
+        }
+        if (!opts.pictureArea && !opts.localOnly && best.s > threshold) {
+          // Partly off-screen during the slide: match the visible remainder at
+          // the frame edge so the replacement clips naturally with the screen
+          // instead of disappearing while a slice of the original still shows.
+          best = searchNear(frame, 4 - width, frame.w - 4, Math.min(previous.y, p.y) - 60, Math.max(previous.y, p.y) + 60, p, threshold, best, true);
+        }
+      } else if (!opts.pictureArea && opts.predicted && best.s > threshold) {
+        // Just lost during a slide: keep following the motion prediction for a
+        // few frames (wide sideways + edge-partial) instead of only watching
+        // the original column while the text slides away from it.
+        const p = opts.predicted;
+        best = searchNear(frame, Math.min(previous.x, p.x) - 72, Math.max(previous.x, p.x) + 72, Math.min(previous.y, p.y) - 60, Math.max(previous.y, p.y) + 60, p, threshold, best);
+        if (best.s > threshold) best = searchNear(frame, 4 - width, frame.w - 4, Math.min(previous.y, p.y) - 60, Math.max(previous.y, p.y) + 60, p, threshold, best, true);
       }
       if (opts.localOnly) return best;
       if (opts.pictureArea) {
@@ -221,8 +242,9 @@ export function compileTextMatcher(tpl: Float32Array, width: number, height: num
         // Recover only from actual matching pixels; never bridge an absent/blank frame.
         // Share the softened pixels but keep the original column bounds: a
         // faster scan must not allow another label to steal the replacement.
-        const ox = Math.max(0, originalX - 11);
-        const rw = Math.min(frame.w, originalX + 11 + width) - ox;
+        const p = opts.predicted ?? previous;
+        const ox = Math.max(0, seen ? Math.min(originalX - 11, previous.x - 72, p.x - 72) : originalX - 11);
+        const rw = Math.min(frame.w, seen ? Math.max(originalX + 11 + width, previous.x + 72 + width, p.x + 72 + width) : originalX + 11 + width) - ox;
         const rh = frame.h;
         if (rw <= 0 || rh <= 0) return best;
         const softFrame = softenedFrame(frame);
@@ -234,6 +256,16 @@ export function compileTextMatcher(tpl: Float32Array, width: number, height: num
           if (correlation > shape.correlation) shape = { correlation, x, y };
         };
         for (let y = previous.y - 60; y <= previous.y + 60; y++) for (let x = previous.x - 10; x <= previous.x + 10; x++) inspect(x, y);
+        if (seen && shape.correlation <= .84) {
+          // Faded + sliding: coarse sideways sweep around the prediction, then
+          // the exact position is refined by the pixel score below.
+          for (let y = Math.min(previous.y, p.y) - 60; y <= Math.max(previous.y, p.y) + 60; y++)
+            for (let x = Math.min(previous.x, p.x) - 72; x <= Math.max(previous.x, p.x) + 72; x += 2) inspect(x, y);
+          if (shape.correlation > .7) {
+            const cx = shape.x, cy = shape.y;
+            for (let y = cy - 2; y <= cy + 2; y++) for (let x = cx - 2; x <= cx + 2; x++) inspect(x, y);
+          }
+        }
         if (shape.correlation <= .84) {
           best = search(frame, originalX - 10, originalX + 10, 0, frame.h, best, threshold);
           columnSearched = true;
@@ -247,6 +279,14 @@ export function compileTextMatcher(tpl: Float32Array, width: number, height: num
         }
       }
       if (best.s > threshold && !columnSearched) best = search(frame, originalX - 10, originalX + 10, 0, frame.h, best, threshold);
+      if (best.s > threshold && deep && !seen) {
+        // Sliding back in: catch the text while it is still partly off the
+        // left/right edge, with the same strict threshold, instead of waiting
+        // until it fully re-enters the original column.
+        const minVisible = Math.max(4, Math.ceil(width * .15));
+        best = search(frame, minVisible - width, -1, 0, frame.h - height, best, threshold, true);
+        if (best.s > threshold) best = search(frame, frame.w - width + 1, frame.w - minVisible, 0, frame.h - height, best, threshold, true);
+      }
       return best;
     },
   };

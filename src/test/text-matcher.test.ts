@@ -104,9 +104,12 @@ describe("Fast-scroll tracking precision", () => {
     expect(matcher.find(frameAt(null), { x: 20, y: 30 }, 20, true, 4, true, false, { pictureArea: true }).s).toBeGreaterThan(4);
     expect(matcher.find(sidewaysFrame(55, 180), { x: 20, y: 30 }, 20, false, 4, true, false, { pictureArea: true })).toEqual({ s: 0, x: 55, y: 180 });
   });
-  it("keeps text matching column-limited while picture recovery searches sideways", () => {
+  it("follows text sideways during a screen slide, but does not steal a shifted column when absent", () => {
     const matcher = compileTextMatcher(template, width, height, stride);
-    expect(matcher.find(sidewaysFrame(55, 30), { x: 20, y: 30 }, 20, true, 4, true, false).s).toBeGreaterThan(4);
+    // On screen and sliding: 35 px sideways in one frame must be followed.
+    expect(matcher.find(sidewaysFrame(55, 30), { x: 20, y: 30 }, 20, true, 4, true, false)).toEqual({ s: 0, x: 55, y: 30 });
+    // Absent, then a look-alike appears in another column: not stolen.
+    expect(matcher.find(sidewaysFrame(55, 30), { x: 20, y: 30 }, 20, false, 4, true, false).s).toBeGreaterThan(4);
   });
   it("keeps exact motion-predicted scrolling matches at their own position", () => {
     const matcher = compileTextMatcher(template, width, height, stride);
@@ -150,5 +153,56 @@ describe("Fast-scroll tracking precision", () => {
     expect(r.dy).toBeGreaterThan(.2);
     expect(r.dy).toBeLessThanOrEqual(.5);
     expect(Math.abs(r.dx)).toBeLessThan(.05);
+  });
+});
+
+describe("Screen slide tracking (Branded content status row)", () => {
+  // Dark Instagram-like screen, light status text sliding sideways frame by frame.
+  const W = 480, H = 160, tw = 40, th = 10;
+  const tpl = Float32Array.from({ length: tw * th }, (_, i) => (((i * 2654435761) >>> 28) % 5 < 2 && Math.floor(i / tw) > 1 && Math.floor(i / tw) < 8) ? 235 : 18);
+  const slideFrame = (x: number, y = 60) => {
+    const frame = { g: new Float32Array(W * H).fill(18), w: W, h: H };
+    for (let i = 0; i < tpl.length; i++) {
+      const px = x + i % tw, py = y + Math.floor(i / tw);
+      if (px >= 0 && px < W) frame.g[py * W + px] = tpl[i] ?? 0;
+    }
+    return frame;
+  };
+  it("rides a fast slide frame by frame, including partly off the right edge", () => {
+    const matcher = compileTextMatcher(tpl, tw, th, W);
+    let prev = { x: 60, y: 60 }, vx = 0;
+    // 45 px/frame slide (no velocity on the first jump), ending half off-screen.
+    for (const x of [105, 150, 195, 240, 285, 330, 375, 420, 452, 468]) {
+      const predicted = { x: Math.round(prev.x + vx / 30), y: 60 };
+      const match = matcher.find(slideFrame(x), prev, 60, true, 10, true, true, { predicted });
+      expect(match.s).toBeLessThanOrEqual(10);
+      expect(match.x).toBe(x);
+      expect(match.y).toBe(60);
+      vx = (match.x - prev.x) * 30;
+      prev = { x: match.x, y: match.y };
+    }
+  });
+  it("rides a slide out to the left edge without exposing the original", () => {
+    const matcher = compileTextMatcher(tpl, tw, th, W);
+    let prev = { x: 200, y: 60 };
+    for (const x of [155, 110, 65, 20, -12, -28]) {
+      const match = matcher.find(slideFrame(x), prev, 200, true, 10, true, true, { predicted: { x: prev.x - 45, y: 60 } });
+      expect(match.s).toBeLessThanOrEqual(10);
+      expect(match.x).toBe(x);
+      prev = { x: match.x, y: match.y };
+    }
+  });
+  it("catches the text sliding back in while still partly off-screen", () => {
+    const matcher = compileTextMatcher(tpl, tw, th, W);
+    const match = matcher.find(slideFrame(462), { x: 60, y: 60 }, 60, false, 10, true, true);
+    expect(match.s).toBeLessThanOrEqual(10);
+    expect(match.x).toBe(462);
+  });
+  it("reacquires along the slide motion after a one-frame dropout", () => {
+    const matcher = compileTextMatcher(tpl, tw, th, W);
+    // Lost at x=200 moving right; next frame it is at 290, far from the column.
+    const match = matcher.find(slideFrame(290), { x: 200, y: 60 }, 60, false, 10, true, true, { predicted: { x: 245, y: 60 } });
+    expect(match.s).toBeLessThanOrEqual(10);
+    expect(match.x).toBe(290);
   });
 });

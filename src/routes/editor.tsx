@@ -121,6 +121,7 @@ function Index() {
   // Save scans in the background: other screens stay editable while it runs.
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const exportAbortRef = useRef<AbortController | null>(null);
   const busyRef = useRef(busy);
   busyRef.current = busy;
   const progressRef = useRef(-1);
@@ -370,12 +371,14 @@ function Index() {
     }
     videoRef.current?.pause();
     setBusy("export"); progressRef.current = -1; setProgress(0); setErr("");
+    const abort = new AbortController();
+    exportAbortRef.current = abort;
     try {
-      const { blob, extension } = await exportEditedVideo(file, editsRef.current, reportProgress, setExportMode, videoRef.current ?? undefined);
+      const { blob, extension } = await exportEditedVideo(file, editsRef.current, reportProgress, setExportMode, videoRef.current ?? undefined, abort.signal);
       setRendered({ blob, extension, signature: savedSignature });
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "The video could not be exported.");
-    } finally { setBusy(""); }
+      if (!abort.signal.aborted) setErr(e instanceof Error ? e.message : "The video could not be exported.");
+    } finally { exportAbortRef.current = null; setBusy(""); }
   };
 
   const active = edits.filter((e) => e.enabled).length;
@@ -448,6 +451,11 @@ function Index() {
                 {busy === "export" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                 {busy === "export" ? `Export ${Math.round(progress * 100)}%` : downloadReady ? "Download ready video" : "Export video · Free"}
               </Button>
+              {busy === "export" && (
+                <Button onClick={() => exportAbortRef.current?.abort()} variant="ghost" className="h-11">
+                  <X className="h-4 w-4" />Cancel export
+                </Button>
+              )}
              </div>
               {busy === "prepare" && <PrepareStatus stage={prepareStage} progress={progress} />}
               {(saving || busy === "export") && <progress className="block h-1.5 w-full accent-primary" value={progress} max={1} aria-label={saving ? "Whole-video scan" : "Video export"} />}
