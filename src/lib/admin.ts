@@ -21,3 +21,19 @@ export const adminUsersSchema = z.object({ users: z.array(adminUserSchema), tota
 export const adminHistorySchema = z.array(z.object({
   id: z.string().uuid(), amount_cents: z.number(), kind: z.string(), created_at: z.string(), note: z.string().nullable(),
 }));
+export const adminAdjustSchema = adminCreditSchema.extend({
+  direction: z.enum(["add", "deduct"]),
+  email: z.string().email().max(200).nullable(),
+});
+export type WalletDirection = "add" | "deduct";
+/** Server-side guard: amount must be positive and a deduction can never exceed the balance. */
+export function validateWalletAdjustment(balanceCents: number, amountCents: number, direction: WalletDirection): string | null {
+  if (!Number.isInteger(amountCents) || amountCents < 1 || amountCents > 100000)
+    return "Enter $0.01–$1,000.00, with at most two decimal places.";
+  if (direction === "deduct" && amountCents > balanceCents)
+    return "Deduction is more than the available balance. Balance can never go below $0.00.";
+  return null;
+}
+export function signedAdjustmentCents(amountCents: number, direction: WalletDirection) {
+  return direction === "deduct" ? -amountCents : amountCents;
+}

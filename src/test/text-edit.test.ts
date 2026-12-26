@@ -327,3 +327,87 @@ describe("replacement weight, colour and flicker", () => {
     expect(fonts[0]).toMatch(/^600 /);
   });
 });
+
+import { eligibilityIconKind, findStatusIconSlot } from "../lib/text-edit";
+describe("Instagram Branded content Eligible/Ineligible icon", () => {
+  it("detects the status pair case-insensitively and ignores other text", () => {
+    expect(eligibilityIconKind("Ineligible", " eligible ")).toBe("eligible");
+    expect(eligibilityIconKind("Eligible", "Ineligible")).toBe("ineligible");
+    expect(eligibilityIconKind("India", "Eligible")).toBeNull();
+    expect(eligibilityIconKind("Ineligible", "Yes")).toBeNull();
+  });
+  it("finds the red icon slot left of the text and rejects a missing icon", () => {
+    const w = 200, h = 60, d = new Uint8ClampedArray(w * h * 4);
+    for (let k = 0; k < w * h; k++) d.set([10, 10, 14, 255], k * 4);
+    // Red ring-ish blob: icon bbox x 70..91, y 19..40 (22px), text at x=106,y=23,bh=14.
+    for (let y = 19; y <= 40; y++) for (let x = 70; x <= 91; x++)
+      if (x === 70 || x === 91 || y === 19 || y === 40 || Math.abs(x - y - 51) < 2) d.set([248, 99, 123, 255], (y * w + x) * 4);
+    const slot = findStatusIconSlot(d, w, h, 0, 0, 106, 23, 14, "eligible");
+    expect(slot).not.toBeNull();
+    expect(slot?.cx).toBeCloseTo(81, 0);
+    expect(slot?.r).toBeCloseTo(11, 0);
+    const blank = new Uint8ClampedArray(w * h * 4);
+    expect(findStatusIconSlot(blank, w, h, 0, 0, 106, 23, 14, "eligible")).toBeNull();
+  });
+  it("draws a green circled check for Eligible and red cross for Ineligible", () => {
+    const strokes: string[] = [];
+    const makeCtx = () => ({
+      font: "", fillStyle: "", strokeStyle: "", lineWidth: 0, lineCap: "", lineJoin: "", textBaseline: "",
+      fillRect: vi.fn(), fillText: vi.fn(), save: vi.fn(), restore: vi.fn(),
+      beginPath: vi.fn(), arc: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+      stroke() { strokes.push(this.strokeStyle); },
+      measureText(text: string) {
+        const size = Number.parseFloat(this.font.split(" ")[1] ?? "0");
+        return { width: text.length * size * .55, actualBoundingBoxLeft: 0, actualBoundingBoxRight: text.length * size * .55, actualBoundingBoxAscent: size * .7, actualBoundingBoxDescent: 0 };
+      },
+    });
+    const base: Edit = { ...edit, x: .3, y: .3, w: .12, h: .02 };
+    drawEdits(makeCtx() as unknown as CanvasRenderingContext2D, null, 1000, 1000,
+      [{ ...base, original: "Ineligible", replacement: "Eligible" }], 16);
+    expect(strokes).toContain("#22c55e");
+    strokes.length = 0;
+    drawEdits(makeCtx() as unknown as CanvasRenderingContext2D, null, 1000, 1000,
+      [{ ...base, original: "Eligible", replacement: "Ineligible" }], 16);
+    expect(strokes).toContain("#f8637b");
+  });
+});
+
+import { sortReadingOrder, sortEditsReadingOrder, dedupeBoxes, sanitizeBoxes } from "../lib/text-edit";
+describe("detection reading order and recall", () => {
+  it("orders shuffled detections top-to-bottom, left-to-right in a row", () => {
+    const box = (text: string, x: number, y: number) => ({ text, x, y, w: .2, h: .02 });
+    const shuffled = [
+      box("bottom", .1, .8), box("row2 value", .7, .41), box("title", .1, .05),
+      box("row1 value", .7, .205), box("row2 label", .1, .4), box("row1 label", .1, .2),
+      box("subtitle", .1, .12),
+    ];
+    expect(sortReadingOrder(shuffled).map(b => b.text)).toEqual([
+      "title", "subtitle", "row1 label", "row1 value", "row2 label", "row2 value", "bottom",
+    ]);
+  });
+  it("keeps detection batches serial, each in reading order", () => {
+    const mk = (original: string, y: number, t0: number): Edit =>
+      ({ ...edit, id: original, original, replacement: original, x: .1, y, t0 });
+    const out = sortEditsReadingOrder([mk("b-low", .8, 5), mk("a-low", .9, 0), mk("b-top", .1, 5), mk("a-top", .1, 0)]);
+    expect(out.map(e => e.original)).toEqual(["a-top", "a-low", "b-top", "b-low"]);
+  });
+  it("dedupes band duplicates but keeps distinct overlapping lines", () => {
+    const boxes = [
+      { text: "Ineligible", x: .2, y: .25, w: .18, h: .02 },
+      { text: "Ineligible", x: .202, y: .251, w: .175, h: .02 },
+      { text: "You can use the label", x: .2, y: .262, w: .4, h: .02 },
+      { text: "Status", x: .1, y: .2, w: .15, h: .025 },
+    ];
+    expect(dedupeBoxes(boxes).map(b => b.text).sort()).toEqual(["Ineligible", "Status", "You can use the label"]);
+  });
+  it("drops malformed boxes and clamps coordinates", () => {
+    const out = sanitizeBoxes([
+      { text: "  ", x: 0, y: 0, w: .1, h: .02 },
+      { text: "Ok", x: .95, y: .98, w: .2, h: .1 },
+      { text: "Tiny", x: .1, y: .1, w: .001, h: .02 },
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]?.x).toBe(.95);
+    expect((out[0]?.x ?? 0) + (out[0]?.w ?? 0)).toBeLessThanOrEqual(1);
+  });
+});

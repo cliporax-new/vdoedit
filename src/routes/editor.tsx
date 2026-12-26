@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Upload, ScanText, Download, Trash2, Loader2, Save, Bold, Hand, Check, RotateCcw, Film, SlidersHorizontal, MonitorPlay, MapPin, HelpCircle, Wallet, ImagePlus, X } from "lucide-react";
 import { detectText } from "@/lib/detect-text.functions";
-import { drawEdits, analyzeBox, detectBar, parsePercent, loadEditImage, editImages, type Edit } from "@/lib/text-edit";
+import { drawEdits, analyzeBox, detectBar, parsePercent, loadEditImage, editImages, sortEditsReadingOrder, sortReadingOrder, sanitizeBoxes, dedupeBoxes, type Edit } from "@/lib/text-edit";
 import { AreaSelector } from "@/components/area-selector";
 import { editSignature, saveEditBatch, trackingSignature } from "@/lib/save-edits";
 import { Button } from "@/components/ui/button";
@@ -233,40 +233,50 @@ function Index() {
       const ctx = c.getContext("2d", { willReadFrequently: true });
       if (!ctx) throw new Error("The video could not be read.");
       ctx.drawImage(v, 0, 0);
-      const scale = Math.min(1, 1920 / Math.max(c.width, c.height));
-      const s = document.createElement("canvas");
-      s.width = c.width * scale; s.height = c.height * scale;
-      const scaledCtx = s.getContext("2d");
-      if (!scaledCtx) throw new Error("The video could not be read.");
-      scaledCtx.drawImage(c, 0, 0, s.width, s.height);
       // Bind AI coordinates to the frame we sent, not the playback time after the request.
       const t = v.currentTime;
       const duration = v.duration;
-      const image = s.toDataURL("image/jpeg", 0.92);
-      // A dropped connection or a busy AI moment should not need a second click.
-      let res: Awaited<ReturnType<typeof detect>> | undefined;
-      for (let attempt = 0; attempt < 2 && !res?.boxes.length; attempt++) {
-        if (attempt) await new Promise(r => setTimeout(r, 800));
-        try { res = await detect({ data: { image } }); }
-        catch (e) { if (attempt) throw new Error("Text detection could not reach the server. Check your connection and click Detect text again."); }
-        if (res && !res.retry) break;
-      }
-      if (!res) throw new Error("Text detection failed. Click Detect text again.");
-      // Drop duplicate/overlapping AI boxes for the same text (keep the tighter
-      // one) so two edits never fight over the same letters.
-      if (res.boxes.length > 1) {
-        const kept: typeof res.boxes = [];
-        for (const b of [...res.boxes].sort((a, z) => a.w * a.h - z.w * z.h)) {
-          const dup = kept.some(k => {
-            const ix = Math.max(0, Math.min(k.x + k.w, b.x + b.w) - Math.max(k.x, b.x));
-            const iy = Math.max(0, Math.min(k.y + k.h, b.y + b.h) - Math.max(k.y, b.y));
-            return ix * iy > 0.55 * Math.min(k.w * k.h, b.w * b.h);
-          });
-          if (!dup) kept.push(b);
+      // Two overlapping horizontal bands instead of one full frame: small text
+      // is larger in each band image, so far less of it is missed. The overlap
+      // keeps lines on the seam whole in at least one band; duplicates from
+      // the overlap are removed after merging.
+      const bands = [{ y0: 0, y1: 0.58 }, { y0: 0.42, y1: 1 }];
+      const bandImage = (band: { y0: number; y1: number }) => {
+        const sy = Math.round(c.height * band.y0), sh = Math.round(c.height * (band.y1 - band.y0));
+        const scale = Math.min(1.6, 1920 / Math.max(c.width, sh), Math.sqrt(2_200_000 / (c.width * sh)));
+        const s = document.createElement("canvas");
+        s.width = Math.max(1, Math.round(c.width * scale)); s.height = Math.max(1, Math.round(sh * scale));
+        const scaledCtx = s.getContext("2d");
+        if (!scaledCtx) throw new Error("The video could not be read.");
+        scaledCtx.imageSmoothingEnabled = true;
+        scaledCtx.imageSmoothingQuality = "high";
+        scaledCtx.drawImage(c, 0, sy, c.width, sh, 0, 0, s.width, s.height);
+        return s.toDataURL("image/jpeg", 0.95);
+      };
+      const askBand = async (band: { y0: number; y1: number }) => {
+        const image = bandImage(band);
+        // A dropped connection or a busy AI moment should not need a second click.
+        let res: Awaited<ReturnType<typeof detect>> | undefined;
+        for (let attempt = 0; attempt < 2 && !res?.boxes.length; attempt++) {
+          if (attempt) await new Promise(r => setTimeout(r, 800));
+          try { res = await detect({ data: { image } }); }
+          catch (e) { if (attempt) throw new Error("Text detection could not reach the server. Check your connection and click Detect text again."); }
+          if (res && !res.retry) break;
         }
-        res = { ...res, boxes: kept };
-      }
-      if (res.error) setErr(res.error);
+        return (res?.boxes ?? []).map(b => ({
+          ...b,
+          y: band.y0 + b.y * (band.y1 - band.y0),
+          h: b.h * (band.y1 - band.y0),
+        }));
+      };
+      const settled = await Promise.allSettled(bands.map(askBand));
+      const found = settled.flatMap(r => r.status === "fulfilled" ? r.value : []);
+      if (!found.length && settled.every(r => r.status === "rejected"))
+        throw new Error("Text detection could not reach the server. Check your connection and click Detect text again.");
+      // Merge bands, drop malformed/duplicate boxes, then put everything in
+      // strict reading order (top-to-bottom, left-to-right in a row) so the
+      // numbered list always matches the screen layout.
+      const res = { boxes: sortReadingOrder(dedupeBoxes(sanitizeBoxes(found))) };
       const next: Edit[] = res.boxes.map((b) => {
         const style = analyzeBox(ctx, c.width, c.height, b);
         const bar = parsePercent(b.text) !== null ? detectBar(ctx, c.width, c.height, style) : undefined;
@@ -281,6 +291,8 @@ function Index() {
         maxWidth: Math.max(b.w, Math.min(1, ...res.boxes.filter((other) => other !== b && other.x >= b.x + b.w && other.y < b.y + b.h && other.y + other.h > b.y).map((other) => other.x - .008)) - b.x),
         enabled: false,
       };});
+      const dedupedNext = dedupeBoxes(next.map(e => ({ ...e, text: e.original })));
+      next.length = 0; next.push(...dedupedNext);
       for (const e of next) {
         const bar = e.bar;
         if (!bar || (parsePercent(e.original) ?? 0) < 98) continue;
@@ -295,8 +307,8 @@ function Index() {
         const sibling = next.find(other => other.bar?.fill && Math.abs(other.bar.h - bar.h) <= bar.h * .35 && Math.abs(other.bar.dx0 + other.x - bar.dx0 - e.x) < .02 && Math.abs(other.bar.dx1 + other.x - bar.dx1 - e.x) < .03);
         e.bar = sibling?.bar ? { ...bar, fill: sibling.bar.fill } : undefined;
       }
-      setEdits((p) => [...p, ...next]);
-      if (!res.error && next.length === 0) setErr("No text found in the video at this time.");
+      setEdits((p) => sortEditsReadingOrder([...p, ...next]));
+      if (next.length === 0) setErr("No text found in the video at this time.");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Text detection failed.");
     } finally { setBusy(""); }
@@ -504,7 +516,10 @@ function Index() {
                     value={e.replacement}
                     onChange={(ev) => update(e.id, { replacement: ev.target.value, enabled: ev.target.value !== e.original || e.enabled })}
                     className="min-h-12 w-full bg-background text-base"
-                  /></>}
+                  />
+                  {/^inelig/i.test(e.original.trim()) && <p className="text-xs leading-5 text-muted-foreground">Tip: type <strong className="text-foreground">Eligible</strong> and the red icon becomes a green check automatically.</p>}
+                  {/^elig/i.test(e.original.trim()) && !/^inelig/i.test(e.original.trim()) && <p className="text-xs leading-5 text-muted-foreground">Tip: type <strong className="text-foreground">Ineligible</strong> and the green icon becomes a red cross automatically.</p>}
+                  </>}
                    <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-y border-border py-2 text-sm">
                      <label htmlFor={`enable-${e.id}`} className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold"><Switch id={`enable-${e.id}`} checked={e.enabled} onCheckedChange={checked => update(e.id, { enabled: checked })} />Enable edit</label>
                      <span className={e.enabled && !dirty ? "text-success" : "text-muted-foreground"}>{!e.enabled ? "Original kept" : saving ? "Scanning…" : dirty ? "Needs Save" : "Saved ✓"}</span>

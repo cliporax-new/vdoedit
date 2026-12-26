@@ -300,6 +300,142 @@ export function matchFontSize(measure: (font: string, text: string) => TextMetri
   return Math.min(byHeight, byWidth * 2);
 }
 
+
+
+/**
+ * Reading order for detected text: top-to-bottom rows, left-to-right inside a
+ * row. Row grouping uses a tolerance based on letter height so items on the
+ * same line (label + value) stay together even if their boxes differ by a
+ * few pixels, while the next line below always comes after.
+ */
+export function sortReadingOrder<T extends { x: number; y: number; w: number; h: number }>(items: T[]): T[] {
+  const byY = [...items].sort((a, z) => (a.y + a.h / 2) - (z.y + z.h / 2) || a.x - z.x);
+  const rows: { cy: number; h: number; items: T[] }[] = [];
+  for (const item of byY) {
+    const cy = item.y + item.h / 2;
+    const row = rows.find(r => Math.abs(cy - r.cy) <= Math.max(0.006, 0.55 * Math.min(item.h, r.h)));
+    if (row) { row.items.push(item); }
+    else rows.push({ cy, h: item.h, items: [item] });
+  }
+  return rows.flatMap(r => [...r.items].sort((a, z) => a.x - z.x));
+}
+
+/** Whole edit list in serial order: detection batch (frame time) first, then reading order. */
+export function sortEditsReadingOrder(edits: Edit[]): Edit[] {
+  const batches = new Map<number, Edit[]>();
+  for (const e of edits) {
+    const key = Math.round((e.t0 ?? e.start) * 10) / 10;
+    const batch = batches.get(key) ?? [];
+    batch.push(e); batches.set(key, batch);
+  }
+  return [...batches.entries()].sort((a, z) => a[0] - z[0]).flatMap(([, batch]) => sortReadingOrder(batch));
+}
+
+export type DetectedBox = { text: string; x: number; y: number; w: number; h: number };
+
+/** Clamp/drop malformed AI boxes so they never become broken edits. */
+export function sanitizeBoxes(boxes: DetectedBox[]): DetectedBox[] {
+  const out: DetectedBox[] = [];
+  for (const b of boxes) {
+    const text = (b.text ?? "").trim();
+    if (!text || !Number.isFinite(b.x + b.y + b.w + b.h) || b.w <= 0.002 || b.h <= 0.002) continue;
+    const x = Math.min(0.999, Math.max(0, b.x)), y = Math.min(0.999, Math.max(0, b.y));
+    out.push({ text, x, y, w: Math.min(1 - x, b.w), h: Math.min(1 - y, b.h) });
+  }
+  return out;
+}
+
+/**
+ * Remove only true duplicates (same letters found twice, e.g. in the overlap
+ * of two detection bands). Distinct neighbouring lines whose tall boxes
+ * merely overlap are kept — the old overlap rule silently dropped valid text.
+ */
+export function dedupeBoxes<T extends DetectedBox>(boxes: T[]): T[] {
+  const kept: T[] = [];
+  const norm = (t: string) => t.trim().toLowerCase().replace(/\s+/g, " ");
+  for (const b of [...boxes].sort((a, z) => a.w * a.h - z.w * z.h)) {
+    const dup = kept.some(k => {
+      const ix = Math.max(0, Math.min(k.x + k.w, b.x + b.w) - Math.max(k.x, b.x));
+      const iy = Math.max(0, Math.min(k.y + k.h, b.y + b.h) - Math.max(k.y, b.y));
+      const inter = ix * iy;
+      if (!inter) return false;
+      const iou = inter / (k.w * k.h + b.w * b.h - inter);
+      const overlapMin = inter / Math.min(k.w * k.h, b.w * b.h);
+      const sameText = norm(k.text) === norm(b.text);
+      const centreDist = Math.hypot((k.x + k.w / 2) - (b.x + b.w / 2), (k.y + k.h / 2) - (b.y + b.h / 2));
+      return iou > 0.45 || (overlapMin > 0.8 && (sameText || centreDist < Math.max(k.h, b.h) * 0.6));
+    });
+    if (!dup) kept.push(b);
+  }
+  return kept;
+}
+
+/** Instagram Branded content status: Ineligible (red circled X) <-> Eligible (green circled check). */
+export type EligibilityIconKind = "eligible" | "ineligible";
+const normalizeStatus = (s: string) => s.trim().toLowerCase().replace(/[^a-z]/g, "");
+export function eligibilityIconKind(original: string, replacement: string): EligibilityIconKind | null {
+  const o = normalizeStatus(original), r = normalizeStatus(replacement);
+  if (r === "eligible" && o.startsWith("inelig")) return "eligible";
+  if (r.startsWith("inelig") && o === "eligible") return "ineligible";
+  return null;
+}
+
+/**
+ * Locate the recorded status icon just left of the status text by its colour
+ * (red X when becoming Eligible, green check when becoming Ineligible).
+ * Returns null unless a plausible icon-sized blob sits on the text row, so a
+ * missing/unclear slot never gets a guessed icon painted over other content.
+ * Coordinates are frame pixels; `d` is the scanned region at (originX, originY).
+ */
+export function findStatusIconSlot(d: Uint8ClampedArray, w: number, h: number, originX: number, originY: number,
+  textX: number, textY: number, bh: number, kind: EligibilityIconKind) {
+  let minX = w, minY = h, maxX = -1, maxY = -1, count = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, r = d[i] ?? 0, g = d[i + 1] ?? 0, b = d[i + 2] ?? 0;
+    const hit = kind === "eligible"
+      ? r > 140 && g < 160 && b < 180 && r - g > 50
+      : g > 100 && g - r > 40 && g - b > 15;
+    if (!hit) continue;
+    count++;
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  if (maxX < 0 || count < Math.max(6, bh * 0.8)) return null;
+  const iw = maxX - minX + 1, ih = maxY - minY + 1;
+  const cx = originX + (minX + maxX + 1) / 2, cy = originY + (minY + maxY + 1) / 2;
+  if (iw < bh * 0.7 || iw > bh * 2.3 || ih < bh * 0.7 || ih > bh * 2.3) return null;
+  if (iw / ih < 0.65 || iw / ih > 1.5) return null;
+  if (Math.abs(cy - (textY + bh / 2)) > bh * 0.8) return null;
+  if (originX + maxX + 1 > textX + bh * 0.35 || originX + minX < textX - bh * 3.2) return null;
+  return { cx, cy, r: Math.max(iw, ih) / 2 };
+}
+
+/** Crisp vector status icon matching the Instagram reference (ring + check / X). */
+export function drawEligibilityIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, kind: EligibilityIconKind) {
+  const colour = kind === "eligible" ? "#22c55e" : "#f8637b";
+  ctx.save();
+  ctx.strokeStyle = colour;
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(1.5, r * 0.17);
+  ctx.beginPath(); ctx.arc(cx, cy, Math.max(1, r - ctx.lineWidth / 2), 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = Math.max(1.5, r * 0.19);
+  ctx.beginPath();
+  if (kind === "eligible") {
+    ctx.moveTo(cx - r * 0.42, cy + r * 0.03);
+    ctx.lineTo(cx - r * 0.14, cy + r * 0.31);
+    ctx.lineTo(cx + r * 0.46, cy - r * 0.33);
+  } else {
+    ctx.moveTo(cx - r * 0.32, cy - r * 0.32); ctx.lineTo(cx + r * 0.32, cy + r * 0.32);
+    ctx.moveTo(cx + r * 0.32, cy - r * 0.32); ctx.lineTo(cx - r * 0.32, cy + r * 0.32);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Slot geometry relative to the text box, cached per edit so the icon moves
+// with tracking exactly and never flickers from per-frame scan jitter.
+const statusIconSlots = new WeakMap<Edit, { dx: number; dy: number; r: number }>();
+
 /**
  * Draws replacements. `src` is the clean current frame. Only the original
  * letters are erased; the background around and under them is preserved.
@@ -362,6 +498,49 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
     } else {
       const fx = Math.max(0, Math.round(e.x * W) - 2), fy = Math.max(0, Math.round(e.y * H) - 2);
       ctx.fillStyle = e.bg; ctx.fillRect(fx, fy, Math.round(bw) + 4, Math.round(bh) + 4);
+    }
+    const statusKind = eligibilityIconKind(e.original, e.replacement);
+    if (statusKind) {
+      const textX = e.x * W, textY = e.y * H;
+      const snapHalf = (v: number) => Math.round(v * 2) / 2;
+      let slot = statusIconSlots.get(key);
+      if (!slot && src) {
+        const rx0 = Math.max(0, Math.floor(textX - bh * 3.4)), ry0 = Math.max(0, Math.floor(textY - bh * 1.2));
+        const rx1 = Math.min(W, Math.ceil(textX + bh * 0.4)), ry1 = Math.min(H, Math.ceil(textY + bh * 2.2));
+        if (rx1 > rx0 && ry1 > ry0) {
+          const region = src.getImageData(rx0, ry0, rx1 - rx0, ry1 - ry0);
+          const found = findStatusIconSlot(region.data, rx1 - rx0, ry1 - ry0, rx0, ry0, textX, textY, bh, statusKind);
+          if (found) {
+            slot = { dx: (found.cx - textX) / bh, dy: (found.cy - textY) / bh, r: found.r / bh };
+            statusIconSlots.set(key, slot);
+            // Cover the recorded icon with the sampled background around it.
+            const bg = dominantColor(region.data, rx1 - rx0);
+            const padIcon = Math.max(2, found.r * 0.3);
+            ctx.fillStyle = hex(bg);
+            ctx.fillRect(found.cx - found.r - padIcon, found.cy - found.r - padIcon,
+              (found.r + padIcon) * 2, (found.r + padIcon) * 2);
+          }
+        }
+      } else if (!slot && !src && textX > bh * 2.8) {
+        // No frame to scan (flat-fill path): reference layout slot, icon just
+        // left of the text with a one-letter-height gap, 1.55x text height.
+        slot = { dx: -1.78, dy: 0.5, r: 0.78 };
+        statusIconSlots.set(key, slot);
+        ctx.fillStyle = e.bg;
+        ctx.fillRect(textX + (slot.dx - slot.r) * bh - 2, textY + (slot.dy - slot.r) * bh - 2,
+          slot.r * bh * 2 + 4, slot.r * bh * 2 + 4);
+      } else if (slot && src) {
+        const cx = textX + slot.dx * bh, cy = textY + slot.dy * bh, r = slot.r * bh;
+        const rx0 = Math.max(0, Math.floor(cx - r * 1.6)), ry0 = Math.max(0, Math.floor(cy - r * 1.6));
+        const rx1 = Math.min(W, Math.ceil(cx + r * 1.6)), ry1 = Math.min(H, Math.ceil(cy + r * 1.6));
+        if (rx1 > rx0 && ry1 > ry0) {
+          const region = src.getImageData(rx0, ry0, rx1 - rx0, ry1 - ry0);
+          ctx.fillStyle = hex(dominantColor(region.data, rx1 - rx0));
+          const padIcon = Math.max(2, r * 0.3);
+          ctx.fillRect(cx - r - padIcon, cy - r - padIcon, (r + padIcon) * 2, (r + padIcon) * 2);
+        }
+      }
+      if (slot) drawEligibilityIcon(ctx, snapHalf(textX + slot.dx * bh), snapHalf(textY + slot.dy * bh), snapHalf(slot.r * bh), statusKind);
     }
     const pct = e.bar && e.barOn !== false ? parsePercent(e.replacement) : null;
     if (e.bar && pct !== null) drawBar(ctx, src, W, H, e.x, e.y, e.bar, pct, e.barAdjustments);

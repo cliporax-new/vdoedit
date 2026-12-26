@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
-import { adminCreditSchema, adminUsersSchema, adminHistorySchema } from "./admin";
+import { adminCreditSchema, adminAdjustSchema, adminUsersSchema, adminHistorySchema, validateWalletAdjustment, signedAdjustmentCents } from "./admin";
 
 export const adminAccess = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -38,4 +38,40 @@ export const adminCredit = createServerFn({ method: "POST" })
     });
     if (result.error) throw new Error("Funds could not be confirmed. Retry without changing the amount to avoid a duplicate credit.");
     return z.number().int().parse(result.data);
+  });
+/**
+ * Owner-only wallet adjustment: add or deduct. The underlying RPC is the same
+ * atomic, audited, idempotent (requestId) admin RPC used for manual credits;
+ * a deduction passes a negative amount after a server-side balance check so
+ * the balance can never go below zero. Normal users are rejected by the RPC's
+ * own admin check, exactly like manual credits.
+ */
+export const adminAdjust = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => adminAdjustSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    if (data.direction === "deduct") {
+      if (!data.email) throw new Error("This account has no email, so its balance cannot be verified for a deduction.");
+      const list = await context.supabase.rpc("admin_list_users", { _search: data.email, _page: 0 });
+      if (list.error) throw new Error("Admin access required, or the balance could not be verified.");
+      const parsed = adminUsersSchema.parse(list.data);
+      const target = parsed.users.find(u => u.id === data.userId);
+      if (!target) throw new Error("User not found, so no deduction was made.");
+      const problem = validateWalletAdjustment(target.balance_cents, data.amountCents, data.direction);
+      if (problem) throw new Error(problem);
+    } else {
+      const problem = validateWalletAdjustment(0, data.amountCents, data.direction);
+      if (problem) throw new Error(problem);
+    }
+    const result = await context.supabase.rpc("admin_add_wallet_funds", {
+      _user_id: data.userId,
+      _amount_cents: signedAdjustmentCents(data.amountCents, data.direction),
+      _note: data.note, _request_id: data.requestId,
+    });
+    if (result.error) throw new Error(data.direction === "deduct"
+      ? "Deduction could not be confirmed. Retry without changing the amount to avoid a duplicate deduction."
+      : "Funds could not be confirmed. Retry without changing the amount to avoid a duplicate credit.");
+    const balance = z.number().int().parse(result.data);
+    if (balance < 0) throw new Error("Balance check failed after adjustment. Please verify this wallet before further changes.");
+    return balance;
   });

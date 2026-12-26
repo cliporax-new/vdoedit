@@ -45,7 +45,7 @@ export const detectText = createServerFn({ method: "POST" })
         model: "openai/gpt-6.1-sol",
         stream: true,
         store: false,
-        reasoning: { effort: "low" },
+        reasoning: { effort: "medium" },
         text: { format: { type: "json_schema", name: "text_boxes", strict: true, schema } },
         input: [
           {
@@ -53,7 +53,7 @@ export const detectText = createServerFn({ method: "POST" })
             content: [
               {
                 type: "input_text",
-                text: "Detect every readable text line in this screenshot. For each, return the exact text character for character as shown (keep digits, decimal points, %, commas, capitalisation and spacing; never guess or round) and a tight bounding box around only those letters with x, y, w, h as fractions (0-1) of image width/height, top-left origin. One box per label or value: a row label and its value on the right are separate boxes. Do not include icons, arrows or chevrons (such as > or ›) in the text or the box.",
+                text: "Detect EVERY readable text line in this screenshot, scanning systematically from top to bottom and left to right so nothing is missed. Include headings, labels, values, percentages, numbers, small grey subtext, button text, menu items, timestamps and status text, even when small, faint or repeated elsewhere. Before finishing, scan the image once more row by row and add any line you missed. Return the boxes in reading order: top line first, and within one row left to right. For each, return the exact text character for character as shown (keep digits, decimal points, %, commas, capitalisation and spacing; never guess or round) and a tight bounding box around only those letters with x, y, w, h as fractions (0-1) of image width/height, top-left origin. One box per label or value: a row label and its value on the right are separate boxes, and stacked lines are separate boxes even when close together. Do not include icons, arrows or chevrons (such as > or ›) in the text or the box.",
               },
               { type: "input_image", image_url: data.image },
             ],
