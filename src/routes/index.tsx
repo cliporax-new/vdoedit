@@ -73,11 +73,11 @@ function Landing() {
           <p className="hero-badge"><Sparkles className="size-4" /> AI-Powered Screen Recording Editor</p>
           <h1 className="mt-6 font-display text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl xl:text-6xl">Your Screen Recording.<br /><span className="grad-text">Perfected with AI.</span></h1>
           <p className="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">Replace text, numbers and percentages directly inside your screen recordings. Preserve the original appearance, movement and audio.</p>
-          <div className="mt-9 flex flex-wrap gap-4">
+          <div className="hero-ctas mt-9 flex flex-wrap gap-4">
             <Button asChild size="lg" className="cta-primary"><Link to="/editor">Start Editing Now <ArrowRight className="size-4" /></Link></Button>
             <Button asChild variant="outline" size="lg" className="cta-ghost"><a href="#demo"><Play className="size-4" /> Watch Product Demo</a></Button>
           </div>
-          <ul className="mt-9 flex flex-wrap gap-x-6 gap-y-3 text-sm font-semibold">
+          <ul className="hero-chips mt-9 text-sm font-semibold">
             {[{icon:CircleDollarSign,t:"$1 Per Upload"},{icon:InfinityIcon,t:"Free Exports"},{icon:AudioLines,t:"Original Audio"},{icon:Crosshair,t:"Whole-Video Tracking"}].map(x => <li key={x.t} className="trust-item"><x.icon className="size-4" />{x.t}</li>)}
           </ul>
         </div>
@@ -85,7 +85,7 @@ function Landing() {
       </div>
       <div className="relative mx-auto max-w-7xl px-5 pb-14 sm:px-8">
         <ul className="glass-strip reveal grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-5">
-          {strip.map(s => <li key={s.title} className="strip-item"><span className="strip-icon"><s.icon className="size-5" /></span><span><strong className="block text-sm">{s.title}</strong><span className="text-xs text-muted-foreground">{s.body}</span></span></li>)}
+          {strip.map(s => <li key={s.title} className="strip-item"><span className="strip-icon"><s.icon className="size-5" /></span><span className="strip-text"><strong className="block text-sm">{s.title}</strong><span className="strip-body text-xs text-muted-foreground">{s.body}</span></span></li>)}
         </ul>
       </div>
     </section>
@@ -105,6 +105,7 @@ function Landing() {
             <ul className="compare-list">
               {["Set up the screen and record the full video again","Hope the numbers and timing match this time","Re-edit, re-export and re-upload from scratch","Repeat for every single text change"].map(t => <li key={t}><X className="size-5 shrink-0 text-rose-500" />{t}</li>)}
             </ul>
+            <p className="compare-foot"><RefreshCcw className="size-4 shrink-0" /> Hours of work, repeated for one small change.</p>
           </article>
           <article className="compare-card compare-new reveal">
             <span className="compare-tag compare-tag-new"><Sparkles className="size-4" /> With Screen Recording Editor AI</span>
@@ -121,10 +122,12 @@ function Landing() {
     {/* FEATURES */}
     <section id="features" className="section-pad scroll-mt-24">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
-        <div className="reveal max-w-2xl">
-          <p className="eyebrow">Features</p>
-          <h2 className="section-title mt-4">Powerful Features for <span className="grad-text">Screen Editors</span></h2>
-          <p className="mt-4 text-lg text-muted-foreground">Everything you need to update a recording without recording it again.</p>
+        <div className="reveal features-head">
+          <div>
+            <p className="eyebrow">Features</p>
+            <h2 className="section-title mt-4">Powerful Features for <span className="grad-text">Screen Editors</span></h2>
+          </div>
+          <p className="features-head-copy text-lg text-muted-foreground">Everything you need to update a recording without recording it again — detection, replacement, tracking and export in one editor.</p>
         </div>
         <div className="mt-12 grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
           {features.map(f => <article key={f.title} className="feature-card reveal">
@@ -186,12 +189,15 @@ function Landing() {
           </ul>
           <Button asChild size="lg" className="cta-primary mt-10">{start("Start Editing for $1")}</Button>
           <p className="mt-4 text-sm text-muted-foreground">Free signup. $1 per upload from your wallet. No free video credits.</p>
+          <ol className="pricing-steps" aria-label="How billing works">
+            {["Create a free account", "Add funds to your wallet", "Upload — $1 per video", "Export free, as often as you like"].map((t, i) => <li key={t}><span>{i + 1}</span>{t}</li>)}
+          </ol>
         </div>
         <div id="faq" className="reveal scroll-mt-28">
           <h2 className="flex items-center gap-3 text-2xl font-extrabold"><span className="faq-q"><HelpCircle className="size-5" /></span> Frequently Asked Questions</h2>
           <Accordion type="single" collapsible className="mt-7 space-y-3">
             {faqs.map(([q, a], i) => <AccordionItem key={q} value={`faq-${i}`} className="faq-item">
-              <AccordionTrigger className="px-5 py-4 text-left text-base font-bold hover:no-underline">{q}</AccordionTrigger>
+              <AccordionTrigger className="faq-trigger px-5 py-4 text-left text-base font-bold hover:no-underline">{q}</AccordionTrigger>
               <AccordionContent className="px-5 pb-5 text-base leading-7 text-muted-foreground">{a}</AccordionContent>
             </AccordionItem>)}
           </Accordion>
@@ -203,8 +209,8 @@ function Landing() {
     <section className="px-5 pb-20 sm:px-8">
       <div className="final-cta reveal mx-auto max-w-6xl">
         <p className="eyebrow justify-center text-white/80"><Video className="size-4" /> Ready when you are</p>
-        <h2 className="mx-auto mt-4 max-w-2xl text-3xl font-extrabold leading-tight sm:text-4xl">Your next recording deserves a perfect edit.</h2>
-        <p className="mx-auto mt-4 max-w-xl text-white/85">Upload once, replace anything, export free as many times as you want — for just $1.</p>
+        <h2 className="final-cta-title mx-auto mt-4 max-w-3xl text-3xl font-extrabold leading-tight sm:text-4xl">Your next recording deserves a perfect edit.</h2>
+        <p className="final-cta-copy mx-auto mt-4 max-w-2xl text-white/85">Upload once, replace anything, export free as many times as you want — for just $1.</p>
         <Button asChild size="lg" className="cta-white mt-9">{start("Start Editing for $1")}</Button>
       </div>
     </section>
@@ -263,7 +269,7 @@ function HeroEditor() {
       <p className="ba-countries">Top countries</p>
       <div className="ba-rows">
         {rows.map((r) => (
-          <div key={r.name} className={`ba-row ${r.changed ? "ba-row-changed" : ""}`}>
+          <div key={r.name} className={`ba-row ${r.changed ? "ba-row-changed" : ""} ${r.name === "Brazil" ? "ba-row-extra" : ""}`}>
             <span className="ba-row-top"><span className="ba-country">{r.name}</span><span className="ba-pct">{r.pct}</span></span>
             <span className="ba-track"><i style={{ width: r.w }} /></span>
           </div>
@@ -276,15 +282,18 @@ function HeroEditor() {
     <div className="editor-mock" role="img" aria-label="Editor preview showing India 74.8 percent replaced with United States 82.5 percent and a balance changed from $12,580 to $64,920">
       <div className="editor-top">
         <span className="editor-title"><span className="play-dot"><Play className="size-3" /></span> Screen Recording Editor AI</span>
-        <span className="editor-actions"><span className="res-chip">1080p</span><span className="export-chip"><Download className="size-3.5" /> Export MP4</span></span>
+        <span className="editor-actions"><span className="res-chip">1080p</span><span className="export-chip"><Download className="size-3.5" /> Export<span className="mock-mp4">&nbsp;MP4</span></span></span>
       </div>
       <div className="editor-body">
         <div className="editor-side" aria-hidden="true">
           <span className="side-active"><Type className="size-4" /> Text Replace</span>
+          <span className="side-extra"><ScanText className="size-4" /> Detect Text</span>
           <span><Percent className="size-4" /> Progress</span>
           <span><Crosshair className="size-4" /> Tracking</span>
-          <span><Volume2 className="size-4" /> Audio</span>
+          <span className="side-audio"><Volume2 className="size-4" /> Audio</span>
+          <span className="side-extra"><Save className="size-4" /> Save</span>
           <span><Download className="size-4" /> Export</span>
+          <span className="side-wallet"><CircleDollarSign className="size-4" /> $1 / upload</span>
           <span className="side-note"><Sparkles className="size-3.5" /> AI detection on</span>
         </div>
         <div className="editor-stage">
@@ -322,27 +331,28 @@ function DemoPreview() {
   return <div className="demo-card">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
       <span className="flex items-center gap-2 text-xs font-bold text-muted-foreground"><Clapperboard className="size-4 text-primary" /> recording.mp4 · sample preview</span>
-      <div className="flex rounded-full bg-muted p-1">
-        {[false, true].map(v => <button key={String(v)} type="button" aria-pressed={edited === v} onClick={() => setEdited(v)} className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${edited === v ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground"}`}>{v ? "After" : "Before"}</button>)}
+      <div className="demo-toggle flex rounded-full bg-muted p-1">
+        {[false, true].map(v => <button key={String(v)} type="button" aria-pressed={edited === v} onClick={() => setEdited(v)} className={`demo-toggle-btn rounded-full px-5 text-xs font-bold transition ${edited === v ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground"}`}>{v ? "After" : "Before"}</button>)}
       </div>
     </div>
-    <div className="px-6 py-7 sm:px-8">
+    <div className="px-6 py-6 sm:px-8">
       <p className="text-xs font-bold tracking-wide text-muted-foreground">REEL INSIGHTS</p>
       <h3 className="mt-1 text-xl font-extrabold">Top countries</h3>
-      <div className="mt-6 space-y-6">
+      <div className="mt-5 space-y-5">
         {rows.map(r => <div key={r.old}>
           <div className="mb-2 flex justify-between text-sm font-semibold"><span key={edited ? r.next : r.old} className="demo-swap">{edited ? r.next : r.old}</span><span key={edited ? r.after : r.before} className="demo-swap tabular-nums">{edited ? r.after : r.before}</span></div>
           <div className="demo-bar"><div className="demo-bar-fill" style={{ width: r.w }} /></div>
         </div>)}
       </div>
-      <div className="timeline mt-8">
-        <button type="button" aria-label={playing ? "Pause sample" : "Play sample"} onClick={() => setPlaying(!playing)} className="play-dot"><span>{playing ? <Pause className="size-3" /> : <Play className="size-3" />}</span></button>
+      <div className="demo-balance"><span className="text-muted-foreground">Balance</span><span className="demo-balance-old">$12,580</span><ArrowRight className="size-4 text-primary" /><span className="demo-balance-new">$64,920</span></div>
+      <div className="timeline mt-6">
+        <button type="button" aria-label={playing ? "Pause sample" : "Play sample"} onClick={() => setPlaying(!playing)} className="play-dot demo-play"><span>{playing ? <Pause className="size-3" /> : <Play className="size-3" />}</span></button>
         <span className="timeline-track"><i className={playing ? "playing" : ""} /></span>
         <span className="text-xs font-semibold text-muted-foreground">0:00 / 2:34</span>
         <span className="export-chip"><Download className="size-3.5" /> Export</span>
       </div>
     </div>
-    <div className="flex items-center justify-between border-t border-border px-5 py-4 text-xs font-semibold text-muted-foreground">
+    <div className="demo-foot flex items-center justify-between gap-3 border-t border-border px-5 py-4 text-xs font-semibold text-muted-foreground">
       <span>Example recording — demo only</span>
       <span className="flex items-center gap-1.5 text-primary"><Check className="size-3.5" /> {edited ? "Replacements applied" : "Original text"}</span>
     </div>

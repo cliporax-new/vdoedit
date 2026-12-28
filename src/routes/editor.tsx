@@ -424,49 +424,49 @@ function Index() {
             <p className="text-sm leading-6 text-muted-foreground">Choose your recording below. You'll detect the text, type your changes, then save and download.</p>
           </div>
           <EditorWorkflow step={0} hint="Choose a recording, then confirm the $1 upload charge. Editing, export and downloads are included." />
-          <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); chooseFile(e.dataTransfer.files[0]); }} className="w-full rounded-lg border border-dashed border-primary/40 bg-panel px-5 py-10 sm:py-14">
+          <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); chooseFile(e.dataTransfer.files[0]); }} className="editor-dropzone w-full px-5 py-10 sm:py-14">
             <div className="flex flex-col items-center gap-5">
-              <div className="flex size-16 items-center justify-center rounded-lg bg-secondary"><Film className="size-8 text-primary" strokeWidth={1.5} /></div>
+              <div className="flex size-16 items-center justify-center rounded-2xl bg-[#EDE9FE]"><Film className="size-8 text-primary" strokeWidth={1.5} /></div>
               <p className="font-display text-xl">Your screen recording</p>
-              <Button size="lg" className="h-12 w-full max-w-xs" disabled={busy === "prepare"} onClick={() => uploadRef.current?.click()}>{busy === "prepare" ? <Loader2 className="animate-spin" /> : <Upload />}Upload video</Button>
+              <Button size="lg" className="editor-tool-btn h-12 w-full max-w-xs" disabled={busy === "prepare"} onClick={() => uploadRef.current?.click()}>{busy === "prepare" ? <Loader2 className="animate-spin" /> : <Upload />}Upload video</Button>
               {busy === "prepare" ? <PrepareStatus stage={prepareStage} progress={progress} /> : <p className="text-xs text-muted-foreground">MP4 · MOV · HEVC · WebM · MKV · AVI · 3GP</p>}
               {err && <p role="alert" className="break-words text-sm text-destructive">{err}</p>}
             </div>
           </div>
           <p className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold"><Wallet className="size-4 text-primary" />$1 per upload <span className="text-success">· Export & downloads free</span></p>
-          <div className="flex flex-wrap justify-center gap-3"><Button asChild variant="outline"><Link to="/guide">Read the step-by-step guide</Link></Button><Button asChild variant="ghost"><Link to="/wallet">Check wallet & add funds</Link></Button></div>
+          <div className="flex flex-wrap justify-center gap-3"><Button asChild variant="outline" className="editor-tool-btn h-11"><Link to="/guide">Read the step-by-step guide</Link></Button><Button asChild variant="ghost" className="editor-tool-btn h-11"><Link to="/wallet">Check wallet & add funds</Link></Button></div>
         </section>
       ) : (
         <div className="mx-auto max-w-[1600px]">
-            <div className="space-y-3 border-b border-border bg-panel/95 px-4 py-4 sm:px-6">
+            <div className="editor-toolbar space-y-3 px-4 py-4 sm:px-6">
               <EditorWorkflow step={edits.length === 0 ? 1 : !active ? 2 : dirty ? 3 : 4} hint={saving ? "Saving in the background. Keep this tab open — you can move to another screen, detect and edit more meanwhile." : busy === "export" ? "Rendering your edited video. Keep this tab open; a download button appears when it's ready." : edits.length === 0 ? "Pause the video where the text is clear, then click Detect text." : !active ? "Find an original text in Text replacements and type its replacement. Typing turns the edit on." : dirty ? "Edit as many screens as you like — move the video, Detect text, type — then click Save once for the whole video." : downloadReady ? "Click Download ready video to save the MP4 to your device. No extra charge." : "Click Export video · Free. When it finishes, click Download ready video."} />
-             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-              <Button onClick={runDetect} disabled={!!busy} className="h-11" variant="secondary">
+             <div className="editor-actions grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              <Button onClick={runDetect} disabled={!!busy} className="editor-tool-btn h-11" variant="secondary">
                 {busy === "detect" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanText className="h-4 w-4" />}
                 Detect text
               </Button>
-              <Button onClick={() => { videoRef.current?.pause(); setDirectBars(false); setSelectedArea(null); setAreaMode(!areaMode); }} disabled={!!busy} variant={areaMode ? "default" : "secondary"} aria-pressed={areaMode} className="h-11">
+              <Button onClick={() => { videoRef.current?.pause(); setDirectBars(false); setSelectedArea(null); setAreaMode(!areaMode); }} disabled={!!busy} variant={areaMode ? "default" : "secondary"} aria-pressed={areaMode} className="editor-tool-btn h-11">
                 {areaMode ? <X className="h-4 w-4" /> : <ImagePlus className="h-4 w-4" />}
                 {areaMode ? "Cancel area" : "Replace area with picture"}
               </Button>
-              <Button onClick={() => uploadRef.current?.click()} disabled={!!busy || saving} variant="ghost" className="h-11 sm:order-last sm:ml-auto"><Upload />New video</Button>
-              <Button onClick={runSave} disabled={!!busy || saving || !dirty} className="glow h-11">
+              <Button onClick={() => uploadRef.current?.click()} disabled={!!busy || saving} variant="ghost" className="editor-tool-btn h-11 sm:order-last sm:ml-auto"><Upload />New video</Button>
+              <Button onClick={runSave} disabled={!!busy || saving || !dirty} className="editor-tool-btn h-11">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 {saving ? `Saving ${Math.round(progress * 100)}%` : "Save"}
               </Button>
-              <Button onClick={exportVideo} disabled={!!busy || saving || active === 0 || dirty} variant="outline" className="h-11">
+              <Button onClick={exportVideo} disabled={!!busy || saving || active === 0 || dirty} variant="outline" className="editor-tool-btn h-11">
                 {busy === "export" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                 {busy === "export" ? `Export ${Math.round(progress * 100)}%` : downloadReady ? "Download ready video" : "Export video · Free"}
               </Button>
               {busy === "export" && (
-                <Button onClick={() => exportAbortRef.current?.abort()} variant="ghost" className="h-11">
+                <Button onClick={() => exportAbortRef.current?.abort()} variant="ghost" className="editor-tool-btn h-11">
                   <X className="h-4 w-4" />Cancel export
                 </Button>
               )}
              </div>
               {busy === "prepare" && <PrepareStatus stage={prepareStage} progress={progress} />}
               {(saving || busy === "export") && <progress className="block h-1.5 w-full accent-primary" value={progress} max={1} aria-label={saving ? "Whole-video scan" : "Video export"} />}
-             <div role="status" className="flex min-h-5 flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
+             <div role="status" className="editor-status flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs">
                <span>{busy === "detect" ? "Detecting text…" : saving ? "Saving across the whole video · you can keep editing" : busy === "export" ? exportMode === "fast" ? "Rendering video…" : "Rendering video · normal speed" : dirty ? "Changes not saved yet" : active > 0 ? `${active} edits saved across the whole video ✓` : `${edits.length} texts · ${active} edits`}</span>
                <span className="flex items-center gap-1.5 font-semibold text-success"><Check className="size-3.5" />Upload paid · Export free</span>
              </div>
@@ -489,8 +489,8 @@ function Index() {
                <Button variant="outline" disabled={!!busy} onClick={() => { pendingArea.current = selectedArea; imageInputRef.current?.click(); }}><ImagePlus />Choose picture</Button>
              </div>}
              {directBars && <p className="mb-3 border-l-2 border-primary bg-secondary/50 px-3 py-2 text-sm leading-6">Tap a bar to select it. Drag to move; pinch with two fingers or drag the top/bottom handles to change thickness. Tap Done, then Save.</p>}
-             <div className="panel overflow-hidden">
-               <div className="panel-head"><span className="flex items-center gap-2"><span className="live-dot" />Viewer</span><span>{videoInfo}</span></div>
+             <div className="panel editor-viewer overflow-hidden">
+               <div className="panel-head editor-viewer-head"><span className="flex items-center gap-2"><span className="live-dot" />Viewer</span><span>{videoInfo}</span></div>
                <div className="relative bg-background">
                  <video ref={videoRef} src={src} controls={false} playsInline className="block max-h-[45svh] w-full object-contain lg:max-h-[72vh]" onLoadedMetadata={(ev) => { const v = ev.currentTarget; setSourceSize({ width: v.videoWidth, height: v.videoHeight }); setVideoInfo(`${v.videoWidth} × ${v.videoHeight} · ${fmt(v.duration)}`); }} />
                  <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
@@ -499,7 +499,7 @@ function Index() {
                </div>
                <VideoPreviewControls videoRef={videoRef} disabled={!!busy} src={src} />
             </div>
-            <div className="mt-5 border-l-2 border-primary pl-4 text-sm leading-6">
+            <div className="editor-checklist mt-5 text-sm leading-6">
               <h2 className="flex items-center gap-2 font-bold"><HelpCircle className="size-4 text-primary" />Your editing checklist</h2>
               <ol className="mt-2 list-decimal space-y-2 pl-5 text-muted-foreground"><li>Pause on clear text and click <strong className="text-foreground">Detect text</strong>.</li><li>Type in <strong className="text-foreground">Replace with</strong>. Leave other text unchanged.</li><li>For a percentage, keep <strong className="text-foreground">Match bar to %</strong> on. Bar adjustments are optional.</li><li>Need changes on another screen? Move the video there and click <strong className="text-foreground">Detect text</strong> again — no need to save first.</li><li>Click <strong className="text-foreground">Save</strong> once for all screens, then play and check the whole recording.</li><li><strong className="text-foreground">Export video · Free</strong>, then download your MP4.</li></ol>
             </div>
@@ -512,7 +512,7 @@ function Index() {
             <div className="space-y-4">
             {edits.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No text detected yet. Pause on a frame and press Detect text.</p>}
               {edits.map((e, i) => (
-                <fieldset id={`edit-card-${e.id}`} disabled={!!busy} key={e.id} className={`min-w-0 scroll-mt-24 space-y-3 rounded-lg border bg-panel p-4 transition-colors ${searchSelection === e.id ? "border-primary ring-2 ring-primary/30" : e.enabled ? "border-primary shadow-sm" : "border-border"}`}>
+                <fieldset id={`edit-card-${e.id}`} disabled={!!busy} key={e.id} className={`editor-edit-card min-w-0 scroll-mt-24 space-y-3 p-4 transition-colors sm:p-5 ${searchSelection === e.id ? "border-primary ring-2 ring-primary/30" : e.enabled ? "border-primary/60" : ""}`}>
                   <div className="flex items-start justify-between gap-2">
                     <p className="min-w-0 break-words text-sm font-semibold leading-6 text-foreground"><span className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground"><span className="grid size-6 place-items-center rounded bg-secondary font-bold text-secondary-foreground">{String(i + 1).padStart(2, "0")}</span>Original text</span>{e.original}</p>
                      <Button variant="ghost" size="icon" aria-label={`Remove ${e.original}`} onClick={() => setEdits((p) => p.filter((x) => x.id !== e.id))} className="shrink-0 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
@@ -530,7 +530,7 @@ function Index() {
                     aria-label={`New text for ${e.original}`}
                     value={e.replacement}
                     onChange={(ev) => update(e.id, { replacement: ev.target.value, enabled: ev.target.value !== e.original || e.enabled })}
-                    className="min-h-12 w-full bg-background text-base"
+                    className="editor-replace-input min-h-12 w-full bg-background text-base"
                   />
                   {/^inelig/i.test(e.original.trim()) && <p className="text-xs leading-5 text-muted-foreground">Tip: type <strong className="text-foreground">Eligible</strong> and the red icon becomes a green check automatically.</p>}
                   {/^elig/i.test(e.original.trim()) && !/^inelig/i.test(e.original.trim()) && <p className="text-xs leading-5 text-muted-foreground">Tip: type <strong className="text-foreground">Ineligible</strong> and the green icon becomes a red cross automatically.</p>}
@@ -568,7 +568,7 @@ function Index() {
       <input ref={imageInputRef} type="file" accept="image/*" className="hidden" aria-label="Replacement picture" onChange={(e) => { void onPicture(e.target.files?.[0]); e.target.value = ""; }} />
       <input ref={uploadRef} type="file" accept="video/*,.mp4,.mov,.m4v,.webm,.mkv,.avi,.3gp,.flv,.wmv,.ts,.mts,.hevc" disabled={!!busy} className="hidden" aria-label="Video file" onChange={(e) => { chooseFile(e.target.files?.[0]); e.target.value = ""; }} />
       <AlertDialog open={Boolean(pendingUpload)} onOpenChange={open => { if (!open && !busyRef.current) setPendingUpload(null); }}>
-        <AlertDialogContent className="max-h-[90svh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg">
+        <AlertDialogContent className="max-h-[90svh] w-[calc(100%-2rem)] overflow-y-auto rounded-[1.1rem] border-[#EAE6F5]">
           <AlertDialogHeader><AlertDialogTitle>Upload this video for $1?</AlertDialogTitle><AlertDialogDescription className="leading-6">$1 is deducted from your wallet after this recording is prepared successfully. Text editing, Save, export and downloads of this upload have no further charge. A new upload costs another $1.</AlertDialogDescription></AlertDialogHeader>
           <p className="break-words text-sm font-semibold">{pendingUpload?.file.name}</p>
           <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border py-3 text-sm"><span>Wallet balance</span><strong>{wallet.isPending ? "Loading…" : wallet.isError ? "Unavailable" : `$${((wallet.data ?? 0) / 100).toFixed(2)}`}</strong><Button variant="ghost" size="icon" aria-label="Refresh upload balance" title="Refresh balance" disabled={wallet.isFetching || Boolean(busy)} onClick={() => void wallet.refetch()}><RotateCcw className={wallet.isFetching ? "animate-spin" : ""} /></Button></div>

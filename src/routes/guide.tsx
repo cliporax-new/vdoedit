@@ -36,7 +36,7 @@ function Guide() {
       <ol className="relative mt-12 space-y-5 before:absolute before:bottom-6 before:left-6 before:top-6 before:w-px before:bg-border sm:before:left-7">
         {GUIDE_STEPS.map((s, i) => <li key={s.title} className="relative flex gap-4 animate-rise" style={{ animationDelay: `${i * 80}ms` }}>
           <span className="relative z-10 grid size-12 shrink-0 place-items-center rounded-2xl border border-primary/40 bg-background text-primary glow sm:size-14"><s.icon className="size-5 sm:size-6" /></span>
-          <div className="panel flex-1 p-5">
+          <div className="panel min-w-0 flex-1 p-5">
             <p className="font-mono text-xs text-muted-foreground">STEP {String(i + 1).padStart(2, "0")}</p>
             <h2 className="mt-1 font-display text-xl">{s.title}</h2>
             <ul className="mt-3 space-y-2">{s.tips.map(t => <li key={t} className="flex gap-2 text-sm text-muted-foreground"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />{t}</li>)}</ul>
@@ -45,7 +45,7 @@ function Guide() {
       </ol>
       <div className="mt-14 space-y-3">
         <h2 className="flex items-center gap-2 font-display text-2xl"><HelpCircle className="size-5 text-primary" />Questions</h2>
-        {FAQ.map(([q, a]) => <details key={q} className="panel group p-4"><summary className="cursor-pointer list-none font-medium marker:hidden">{q}</summary><p className="mt-2 text-sm text-muted-foreground">{a}</p></details>)}
+        {FAQ.map(([q, a]) => <details key={q} className="panel group p-4"><summary className="flex min-h-11 cursor-pointer list-none items-center font-medium marker:hidden">{q}</summary><p className="mt-2 text-sm text-muted-foreground">{a}</p></details>)}
       </div>
       <div className="mt-12 text-center"><Button asChild size="lg" className="cta-primary"><Link to="/editor">Open the editor <ArrowRight className="size-4" /></Link></Button></div>
     </section>

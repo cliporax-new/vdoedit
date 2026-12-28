@@ -31,7 +31,7 @@ export function BrandLogo({ light = false }: { light?: boolean }) {
         <span className="block whitespace-nowrap">Screen Recording</span>
         <span className="block">
           Editor{" "}
-          <span className="align-middle rounded-md bg-gradient-to-r from-[#7C3AED] to-[#D946EF] px-1.5 py-0.5 text-[0.65em] font-extrabold text-white">AI</span>
+          <span className="align-middle rounded-md bg-[#6D28D9] px-1.5 py-0.5 text-[0.65em] font-extrabold text-white">AI</span>
         </span>
       </span>
     </span>

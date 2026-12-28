@@ -96,7 +96,7 @@ function WalletPage() {
       </div>}
       <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr]">
         <section className="min-w-0" aria-labelledby="balance-title">
-          <div className="rounded-2xl border border-[#E7E0FA] bg-white px-6 py-6 shadow-[0_18px_40px_-30px_rgb(76_29_149/0.45)]">
+          <div className="rounded-[1.1rem] border border-[#EAE6F5] bg-white px-6 py-6 shadow-[0_18px_40px_-30px_rgb(76_29_149/0.45)]">
             <h2 id="balance-title" className="flex items-center gap-2 text-sm font-semibold text-secondary-foreground"><Wallet className="size-4" />Available balance</h2>
             {wallet.isError ? <div role="alert" className="mt-4 space-y-3"><p className="text-sm text-destructive">Your balance could not be loaded.</p><Button variant="outline" size="sm" disabled={wallet.isFetching} onClick={() => void wallet.refetch()}><RefreshCw className="size-4" />Retry balance</Button></div> : <>
               <p aria-live="polite" className="mt-3 min-h-16 font-display text-5xl font-bold tracking-tight text-foreground sm:text-6xl">{wallet.isPending ? <span className="text-xl text-muted-foreground">Loading balance…</span> : formatUsd(bal)}</p>
