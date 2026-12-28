@@ -264,14 +264,18 @@ function Index() {
           catch (e) { if (attempt) throw new Error("Text detection could not reach the server. Check your connection and click Detect text again."); }
           if (res && !res.retry) break;
         }
-        return (res?.boxes ?? []).map(b => ({
+        return { error: res?.error, boxes: (res?.boxes ?? []).map(b => ({
           ...b,
           y: band.y0 + b.y * (band.y1 - band.y0),
           h: b.h * (band.y1 - band.y0),
-        }));
+        })) };
       };
       const settled = await Promise.allSettled(bands.map(askBand));
-      const found = settled.flatMap(r => r.status === "fulfilled" ? r.value : []);
+      const found = settled.flatMap(r => r.status === "fulfilled" ? r.value.boxes : []);
+      const aiError = settled.find(r => r.status === "fulfilled" && r.value.error)?.status === "fulfilled"
+        ? (settled.find(r => r.status === "fulfilled" && r.value.error) as PromiseFulfilledResult<{ error?: string }>).value.error
+        : undefined;
+      if (!found.length && aiError) throw new Error(aiError);
       if (!found.length && settled.every(r => r.status === "rejected"))
         throw new Error("Text detection could not reach the server. Check your connection and click Detect text again.");
       // Merge bands, drop malformed/duplicate boxes, then put everything in
