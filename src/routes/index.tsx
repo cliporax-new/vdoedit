@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, X, Video, RefreshCcw, Clock, Table2, LayoutDashboard, Gauge, ScanText, Hash, Percent, Radar, Volume2, Clapperboard, Lock, Check, Play, Pause, Upload, PencilLine, Save, Download, Sparkles, ShieldCheck, Zap, Infinity as InfinityIcon, Headset, Type, BarChart3, Crosshair, AudioLines, Film, Replace, MonitorSmartphone, CircleDollarSign, HelpCircle, MousePointerClick, BadgeCheck } from "lucide-react";
+import { ArrowRight, X, Video, RefreshCcw, ScanText, Percent, Radar, Volume2, Clapperboard, Lock, Check, Play, Pause, Upload, PencilLine, Save, Download, Sparkles, ShieldCheck, Zap, Infinity as InfinityIcon, Headset, Type, BarChart3, Crosshair, AudioLines, Film, Replace, MonitorSmartphone, CircleDollarSign, HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { SiteHeader } from "@/components/site-header";
@@ -54,20 +54,6 @@ const faqs = [
 
 function Landing() {
   const { session } = useSession();
-  const [progress, setProgress] = useState(0);
-  const [showBar, setShowBar] = useState(false);
-  const [barClosed, setBarClosed] = useState(false);
-  useEffect(() => {
-    const onScroll = () => {
-      const h = document.documentElement;
-      const max = h.scrollHeight - h.clientHeight;
-      setProgress(max > 0 ? Math.min(100, (h.scrollTop / max) * 100) : 0);
-      setShowBar(h.scrollTop > 700);
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
   useEffect(() => {
     const els = document.querySelectorAll(".reveal");
     const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.12 });
@@ -78,8 +64,6 @@ function Landing() {
     ? <Link to="/editor">{label} <ArrowRight className="size-4" /></Link>
     : <Link to="/login" search={{ mode: "signup" }}>{label} <ArrowRight className="size-4" /></Link>;
   return <main className="sre-home min-h-screen text-foreground">
-    <div className="scroll-progress" style={{ width: `${progress}%` }} aria-hidden="true" />
-    <div className="announce-bar"><Sparkles className="size-4" /> $1 per upload — no subscription, free exports. <a href="#pricing">Try it now <ArrowRight className="size-3.5" /></a></div>
     <SiteHeader />
     {/* HERO */}
     <section className="hero-bg relative overflow-hidden">
@@ -103,13 +87,6 @@ function Landing() {
         <ul className="glass-strip reveal grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-5">
           {strip.map(s => <li key={s.title} className="strip-item"><span className="strip-icon"><s.icon className="size-5" /></span><span><strong className="block text-sm">{s.title}</strong><span className="text-xs text-muted-foreground">{s.body}</span></span></li>)}
         </ul>
-      </div>
-    </section>
-
-    {/* STATS */}
-    <section className="stats-band">
-      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-6 px-5 py-10 text-center sm:px-8 lg:grid-cols-4">
-        {[{v:"$1",l:"Per upload, no subscription"},{v:"5 steps",l:"Upload to exported MP4"},{v:"MP4",l:"High-quality export, free re-exports"},{v:"100%",l:"Original audio preserved"}].map(x => <div key={x.l} className="reveal"><p className="stat-num">{x.v}</p><p className="mt-1 text-sm font-semibold text-muted-foreground">{x.l}</p></div>)}
       </div>
     </section>
 
@@ -195,46 +172,6 @@ function Landing() {
       </div>
     </section>
 
-    {/* TABBED EXPLORER */}
-    <section className="section-pad lavender">
-      <div className="mx-auto max-w-6xl px-5 sm:px-8">
-        <div className="reveal text-center">
-          <p className="eyebrow justify-center">Explore the editor</p>
-          <h2 className="section-title mt-4">One editor, <span className="grad-text">every kind of edit</span></h2>
-        </div>
-        <div className="reveal mt-12"><FeatureExplorer /></div>
-      </div>
-    </section>
-
-    {/* COMPARISON TABLE */}
-    <section className="section-pad">
-      <div className="mx-auto max-w-4xl px-5 sm:px-8">
-        <div className="reveal text-center">
-          <p className="eyebrow justify-center"><Table2 className="size-4" /> Comparison</p>
-          <h2 className="section-title mt-4">Manual editing vs <span className="grad-text">AI replacement</span></h2>
-        </div>
-        <div className="compare-table reveal mt-12">
-          <div className="ct-row ct-head"><span>Task</span><span>Manual re-record</span><span className="grad-text">This editor</span></div>
-          {[["Change a country name","Record the whole video again","Type it once, tracked everywhere"],["Update a percentage + bar","Rebuild the screen by hand","Value and bar fill update together"],["Fix a balance/number","Match the moment perfectly","Replaced in the same style & spot"],["Keep original audio","Re-record the voice too","Audio stays 100% untouched"],["Cost per video","Your time, every time","$1 per upload, free re-exports"]].map(r => <div key={r[0]} className="ct-row"><span className="font-bold">{r[0]}</span><span className="text-muted-foreground">{r[1]}</span><span className="font-semibold">{r[2]}</span></div>)}
-        </div>
-      </div>
-    </section>
-
-    {/* DASHBOARD PREVIEW */}
-    <section className="section-pad lavender">
-      <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 sm:px-8 lg:grid-cols-[.85fr_1.15fr]">
-        <div className="reveal">
-          <p className="eyebrow"><LayoutDashboard className="size-4" /> Inside the editor</p>
-          <h2 className="section-title mt-4">A clean workspace, <span className="grad-text">built for speed</span></h2>
-          <p className="mt-5 text-lg leading-8 text-muted-foreground">Upload, detect, replace, track and export — every step in one simple screen, on phone or desktop. Rendering happens on your device.</p>
-          <ul className="mt-8 grid gap-3 text-base">
-            {["Detected text listed for quick editing","Live preview before you export","Wallet balance and uploads at a glance"].map(t => <li key={t} className="flex items-center gap-2.5"><Check className="size-5 shrink-0 rounded-full bg-primary p-1 text-primary-foreground" />{t}</li>)}
-          </ul>
-        </div>
-        <div className="reveal"><DashboardPreview /></div>
-      </div>
-    </section>
-
     {/* PRICING + FAQ */}
     <section id="pricing" className="section-pad lavender scroll-mt-24">
       <div className="mx-auto grid max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-2">
@@ -248,8 +185,7 @@ function Landing() {
             {["Pay only $1 for each video upload", "Free exports — export as many times as you want", "MP4 output with original audio", "No subscription or recurring charges"].map(t => <li key={t} className="flex items-center gap-3"><Check className="size-5 shrink-0 text-success" />{t}</li>)}
           </ul>
           <Button asChild size="lg" className="cta-primary mt-10">{start("Start Editing for $1")}</Button>
-          <p className="mt-4 text-sm text-muted-foreground">Free signup. Secure wallet payments with OxaPay. No free video credits.</p>
-          <PricingEstimator />
+          <p className="mt-4 text-sm text-muted-foreground">Free signup. $1 per upload from your wallet. No free video credits.</p>
         </div>
         <div id="faq" className="reveal scroll-mt-28">
           <h2 className="flex items-center gap-3 text-2xl font-extrabold"><span className="faq-q"><HelpCircle className="size-5" /></span> Frequently Asked Questions</h2>
@@ -297,17 +233,11 @@ function Landing() {
           <span>© {new Date().getFullYear()} {APP_NAME}. All rights reserved.</span>
           <span className="flex items-center gap-2"><ShieldCheck className="size-4 text-primary" /> Secure & Private</span>
           <span className="flex items-center gap-2"><Zap className="size-4 text-primary" /> Fast Processing</span>
-          <span className="flex items-center gap-2"><InfinityIcon className="size-4 text-primary" /> No Watermark</span>
-          <span className="flex items-center gap-2"><Headset className="size-4 text-primary" /> Support via guide</span>
+          <span className="flex items-center gap-2"><InfinityIcon className="size-4 text-primary" /> Free re-exports</span>
+          <span className="flex items-center gap-2"><Headset className="size-4 text-primary" /> Step-by-step guide included</span>
         </div>
       </div>
     </footer>
-    {showBar && !barClosed && <div className="sticky-cta" role="region" aria-label="Quick start">
-      <span className="hidden items-center gap-2 font-bold sm:flex"><span className="live-pulse" /> Edit your recording for $1</span>
-      <span className="font-bold sm:hidden">$1 per upload</span>
-      <Button asChild size="sm" className="cta-primary sticky-cta-btn">{start("Start Editing")}</Button>
-      <button type="button" aria-label="Dismiss" className="sticky-cta-x" onClick={() => setBarClosed(true)}><X className="size-4" /></button>
-    </div>}
   </main>;
 }
 
@@ -343,9 +273,6 @@ function HeroEditor() {
     </div>
   );
   return <div className="hero-editor-wrap">
-    <div className="ai-badge float-soft" aria-hidden="true">AI</div>
-    <div className="float-card float-card-a" aria-hidden="true"><BadgeCheck className="size-4 text-primary" /> Text replaced</div>
-    <div className="float-card float-card-b" aria-hidden="true"><Radar className="size-4 text-primary" /> Tracking whole video</div>
     <div className="editor-mock" role="img" aria-label="Editor preview showing India 74.8 percent replaced with United States 82.5 percent and a balance changed from $12,580 to $64,920">
       <div className="editor-top">
         <span className="editor-title"><span className="play-dot"><Play className="size-3" /></span> Screen Recording Editor AI</span>
@@ -422,73 +349,5 @@ function DemoPreview() {
   </div>;
 }
 
-const explorerTabs = [
-  { id: "text", label: "Text Replace", icon: Type, title: "Replace any visible text", body: "Names, labels and balances are swapped in place, keeping the original font weight, colour and position.", chips: ["India → United States", "Balance $12,580 → $64,920"], stat: "Same style", statLabel: "font, size & colour matched" },
-  { id: "pct", label: "Percentage", icon: Percent, title: "Percentages and bars together", body: "Change the value and the progress bar fill and colour are rebuilt to match the new percentage.", chips: ["74.8% → 82.5%", "Bar fill rebuilt"], stat: "82.5%", statLabel: "bar and value in sync" },
-  { id: "track", label: "Tracking", icon: Radar, title: "Tracked across the whole video", body: "Repeated text is followed through scrolling screens and reappearing panels, so every occurrence updates.", chips: ["Scrolling lists", "Reappearing panels"], stat: "Every frame", statLabel: "checked while saving" },
-  { id: "export", label: "Export", icon: Download, title: "MP4 export, original audio", body: "Download a high-quality MP4 with your original voice and sound untouched. Re-export the same upload free.", chips: ["MP4 output", "Free re-exports"], stat: "$1", statLabel: "per upload, no subscription" },
-];
-function FeatureExplorer() {
-  const [tab, setTab] = useState(explorerTabs[0]);
-  return <div className="explorer-card">
-    <div className="explorer-tabs" role="tablist" aria-label="Feature explorer">
-      {explorerTabs.map(t => <button key={t.id} type="button" role="tab" aria-selected={tab.id === t.id} onClick={() => setTab(t)} className={`explorer-tab ${tab.id === t.id ? "explorer-tab-active" : ""}`}><t.icon className="size-4" />{t.label}</button>)}
-    </div>
-    <div key={tab.id} className="explorer-body demo-swap">
-      <div>
-        <span className="feature-icon"><tab.icon className="size-5" /></span>
-        <h3 className="mt-5 text-2xl font-extrabold">{tab.title}</h3>
-        <p className="mt-3 max-w-md leading-7 text-muted-foreground">{tab.body}</p>
-        <div className="mt-6 flex flex-wrap gap-2">{tab.chips.map(c => <span key={c} className="explorer-chip">{c}</span>)}</div>
-      </div>
-      <div className="explorer-stat">
-        <Gauge className="size-6 text-primary" />
-        <p className="stat-num mt-3">{tab.stat}</p>
-        <p className="mt-1 text-sm font-semibold text-muted-foreground">{tab.statLabel}</p>
-        <div className="demo-bar mt-6"><div className="demo-bar-fill animate-bar" /></div>
-      </div>
-    </div>
-  </div>;
-}
 
-function DashboardPreview() {
-  return <div className="browser-mock" role="img" aria-label="Editor dashboard preview">
-    <div className="browser-top">
-      <span className="browser-dots" aria-hidden="true"><i /><i /><i /></span>
-      <span className="browser-url">screenrecordingeditor.site/editor</span>
-      <span className="status-chip"><span className="live-pulse" /> Ready</span>
-    </div>
-    <div className="browser-body">
-      <div className="browser-side" aria-hidden="true">
-        <span className="side-active"><Clapperboard className="size-4" /> Editor</span>
-        <span><ScanText className="size-4" /> Detect</span>
-        <span><Replace className="size-4" /> Replace</span>
-        <span><Download className="size-4" /> Export</span>
-      </div>
-      <div className="browser-main">
-        <div className="flex items-center justify-between gap-3"><strong className="text-sm">Top countries</strong><span className="status-chip">Sample</span></div>
-        {[["United States","82.5%","82.5%"],["UK","50.0%","50%"],["Canada","21.3%","21.3%"]].map(r => <div key={r[0]} className="mt-5">
-          <div className="mb-1.5 flex justify-between text-sm font-semibold"><span>{r[0]}</span><span className="tabular-nums">{r[1]}</span></div>
-          <div className="demo-bar"><div className="demo-bar-fill" style={{ width: r[2] }} /></div>
-        </div>)}
-        <div className="mt-6 flex flex-wrap gap-2">
-          <span className="explorer-chip"><Check className="size-3.5" /> Text replaced</span>
-          <span className="explorer-chip"><AudioLines className="size-3.5" /> Original audio</span>
-          <span className="export-chip"><Download className="size-3.5" /> Export MP4</span>
-        </div>
-      </div>
-    </div>
-  </div>;
-}
 
-function PricingEstimator() {
-  const [uploads, setUploads] = useState(5);
-  return <div className="estimator">
-    <div className="flex items-center justify-between gap-3">
-      <strong className="flex items-center gap-2 text-sm"><Clock className="size-4 text-primary" /> Cost estimator</strong>
-      <span className="text-sm font-bold text-muted-foreground">{uploads} upload{uploads === 1 ? "" : "s"}</span>
-    </div>
-    <input type="range" min={1} max={50} value={uploads} onChange={e => setUploads(Number(e.target.value))} className="estimator-range" aria-label="Number of uploads" />
-    <p className="text-sm text-muted-foreground">Total: <strong className="grad-text text-xl font-extrabold">${uploads}</strong> — exports and re-downloads free.</p>
-  </div>;
-}

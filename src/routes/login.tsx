@@ -72,11 +72,10 @@ function LoginPage() {
       <Button asChild variant="ghost" size="sm" className="rounded-full bg-white/70 shadow-sm ring-1 ring-[#E7E0FA] backdrop-blur hover:bg-white"><Link to="/"><ArrowLeft className="size-4" /><span className="hidden sm:inline">Back to home</span></Link></Button>
     </header>
     <div className="relative z-10 mx-auto grid w-full max-w-6xl items-stretch gap-6 px-5 pb-14 pt-2 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-10 lg:pt-6">
-      <section className="login-panel relative overflow-hidden rounded-[2rem] p-7 text-white shadow-[0_30px_70px_-30px_rgb(124_58_237/0.65)] sm:p-10">
+      <section className="login-panel relative order-2 overflow-hidden rounded-3xl p-7 lg:order-1 text-white shadow-[0_30px_70px_-30px_rgb(124_58_237/0.65)] sm:p-10">
         <div className="login-panel-grid" aria-hidden="true" />
         <div className="relative">
-          <BrandLogo light />
-          <p className="mt-10 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[0.7rem] font-bold uppercase tracking-[0.14em] ring-1 ring-white/25"><Sparkles className="size-3.5" />AI screen recording editor</p>
+          <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[0.7rem] font-bold uppercase tracking-[0.14em] ring-1 ring-white/25"><Sparkles className="size-3.5" />AI screen recording editor</p>
           <h2 className="mt-5 max-w-md text-3xl font-extrabold leading-[1.12] tracking-tight sm:text-4xl">Your Screen Recording. <span className="login-grad-text">Perfected with AI.</span></h2>
           <p className="mt-4 max-w-md text-sm leading-6 text-white/80 sm:text-base">Replace text, numbers and percentages directly inside your recordings — no re-recording, no complicated editing.</p>
           <ul className="mt-8 space-y-4">
@@ -100,7 +99,7 @@ function LoginPage() {
           </div>
         </div>
       </section>
-      <section className="login-card rounded-[2rem] bg-white/90 p-7 shadow-[0_30px_70px_-35px_rgb(76_29_149/0.45)] ring-1 ring-[#E7E0FA] backdrop-blur sm:p-9">
+      <section className="login-card order-1 rounded-3xl lg:order-2 bg-white/90 p-7 shadow-[0_30px_70px_-35px_rgb(76_29_149/0.45)] ring-1 ring-[#E7E0FA] backdrop-blur sm:p-9">
         <p className="text-sm font-bold text-primary">Your editing workspace</p>
         <h1 className="mt-2 text-3xl font-extrabold leading-tight tracking-tight">{signup ? "Create your account" : "Good to see you again."}</h1>
         <p className="mt-3 text-sm leading-6 text-muted-foreground">{signup ? "Free to join. No email verification. $1 per upload. Export is free." : "Sign in and pick up where you left off."}</p>

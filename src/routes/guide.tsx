@@ -29,7 +29,7 @@ function Guide() {
     <SiteHeader />
     <section className="mx-auto max-w-4xl px-4 py-12 sm:px-6">
       <div className="space-y-3 text-center animate-rise">
-        <span className="font-mono text-xs uppercase tracking-[0.2em] text-primary">Full guide</span>
+        <span className="text-xs font-bold uppercase tracking-[0.14em] text-primary">Step-by-step guide</span>
         <h1 className="font-display text-4xl sm:text-5xl">From recording to <span className="text-gradient">edited video</span></h1>
         <p className="mx-auto max-w-xl text-muted-foreground">Every click, from creating your account to saving the finished MP4.</p>
       </div>
@@ -47,7 +47,7 @@ function Guide() {
         <h2 className="flex items-center gap-2 font-display text-2xl"><HelpCircle className="size-5 text-primary" />Questions</h2>
         {FAQ.map(([q, a]) => <details key={q} className="panel group p-4"><summary className="cursor-pointer list-none font-medium marker:hidden">{q}</summary><p className="mt-2 text-sm text-muted-foreground">{a}</p></details>)}
       </div>
-      <div className="mt-12 text-center"><Button asChild size="lg" className="glow"><Link to="/editor">Open the studio <ArrowRight className="size-4" /></Link></Button></div>
+      <div className="mt-12 text-center"><Button asChild size="lg" className="cta-primary"><Link to="/editor">Open the editor <ArrowRight className="size-4" /></Link></Button></div>
     </section>
   </main>;
 }

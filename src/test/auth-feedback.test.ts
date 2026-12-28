@@ -9,6 +9,10 @@ describe("Authentication recovery", () => {
     expect(authErrorMessage({ code: "current_password_required" })).toContain("Enter your current password");
     expect(authErrorMessage({ code: "weak_password" })).toContain("stronger password");
   });
+  it("shows a clear message when the sign-in service is unavailable", () => {
+    expect(authErrorMessage({ status: 530, message: "HTTP 530" })).toContain("temporarily unavailable");
+    expect(authErrorMessage({ message: "error code: 1016" })).toContain("temporarily unavailable");
+  });
   it("does not treat same-user sign-in or refresh as an identity change", () => {
     expect(identityChanged("user-a", "user-a")).toBe(false);
     expect(identityChanged(null, "user-a")).toBe(true);

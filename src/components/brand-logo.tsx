@@ -26,8 +26,8 @@ export function LogoMark({ className = "size-11" }: { className?: string }) {
 export function BrandLogo({ light = false }: { light?: boolean }) {
   return (
     <span className="flex min-w-0 items-center gap-2.5">
-      <LogoMark className="size-11 drop-shadow-[0_8px_18px_rgb(147_51_234/0.35)]" />
-      <span className={`min-w-0 font-display text-base font-extrabold leading-5 tracking-tight sm:text-lg ${light ? "text-white" : ""}`} aria-label={APP_NAME}>
+      <LogoMark className="size-9" />
+      <span className={`min-w-0 font-display text-[0.95rem] font-bold leading-[1.15] tracking-tight sm:text-lg ${light ? "text-white" : ""}`} aria-label={APP_NAME}>
         <span className="block whitespace-nowrap">Screen Recording</span>
         <span className="block">
           Editor{" "}

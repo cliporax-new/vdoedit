@@ -583,3 +583,56 @@ html { scroll-behavior: smooth; }
 .login-input:focus-visible{outline:none;border-color:#A855F7;box-shadow:0 0 0 4px rgb(168 85 247/.18)}
 .login-submit:active{transform:translateY(0) scale(.995)}
 @media (prefers-reduced-motion:reduce){.login-card,.login-panel,.login-live-dot{animation:none}.login-submit{transition:none}}
+
+/* ===== 2026-12-26 professional polish (Emma request) =====
+   Refines the violet→magenta direction with restraint: solid primary,
+   subtle shadows, consistent radii, content never hidden by animation. */
+:root{ --muted-foreground: oklch(0.42 0.03 282); }
+body{ line-height:1.55; }
+main, main section, main .panel{ animation:none; }
+button.bg-primary, a.bg-primary{ animation:none; }
+main article:hover{ transform:none; box-shadow:0 16px 36px -28px rgb(76 29 149/.45); }
+.reveal{ opacity:1; transform:none; transition:none; }
+.sre-home{ background:#fff; color:#17152B; }
+.sre-home .lavender{ background:#FAF9FF; }
+.hero-bg{ background:linear-gradient(180deg,#F6F3FF 0%,#fff 88%); }
+.hero-mesh,.hero-grid,.blob{ display:none; }
+.hero-badge{ background:#fff; border-color:#E7E0FA; color:#5B21B6; font-weight:700; box-shadow:0 8px 20px -16px rgb(76 29 149/.5); }
+.sre-home .grad-text{ background:linear-gradient(92deg,#6D28D9,#C026D3); -webkit-background-clip:text; background-clip:text; color:transparent; }
+.sre-home .cta-primary,.cta-primary{ background:#6D28D9 !important; border-radius:.9rem !important; height:3.15rem !important; padding-inline:1.6rem !important; font-weight:700; box-shadow:0 12px 24px -14px rgb(109 40 217/.65); }
+.sre-home .cta-primary:hover,.cta-primary:hover{ background:#5B21B6 !important; transform:translateY(-1px); box-shadow:0 16px 28px -14px rgb(109 40 217/.7); }
+.cta-ghost{ border-radius:.9rem !important; height:3.15rem !important; font-weight:700; border-color:#DDD6FE !important; }
+.section-pad{ padding-block:4.5rem; }
+@media (max-width:640px){ .section-pad{ padding-block:3.25rem; } }
+.sre-home .eyebrow{ letter-spacing:.12em; font-size:.75rem; color:#6D28D9; }
+.section-title{ font-size:clamp(1.75rem,3.4vw,2.45rem); font-weight:750; }
+.glass-strip{ background:#fff; border-color:#EAE6F5; border-radius:1.1rem; box-shadow:0 18px 40px -32px rgb(76 29 149/.45); backdrop-filter:none; }
+.trust-item{ box-shadow:none; border-color:#EAE6F5; font-weight:600; }
+.trust-item:hover{ transform:none; }
+.sre-home .strip-icon,.sre-home .feature-icon{ background:#EDE9FE; color:#6D28D9; border-radius:.8rem; box-shadow:none; }
+.strip-item:hover .strip-icon,.feature-card:hover .feature-icon{ transform:none; box-shadow:none; }
+.sre-home .feature-card,.compare-card,.step-card,.faq-item,.demo-card{ border-radius:1.1rem; border-color:#EAE6F5; box-shadow:0 14px 34px -30px rgb(76 29 149/.45); }
+.feature-card:hover,.step-card:hover{ transform:translateY(-2px); box-shadow:0 20px 40px -30px rgb(76 29 149/.5); }
+.feature-card::before{ display:none; }
+.feature-visual{ min-height:5rem; border-radius:.9rem; background:#FAF9FF; }
+.compare-new{ background:#FBFAFF; border-color:#DDD6FE; }
+.step-num{ background:#6D28D9; box-shadow:none; }
+.hero-editor-wrap{ padding:0; }
+.editor-mock{ border-radius:1.15rem; border-color:#E7E0FA; box-shadow:0 32px 64px -40px rgb(76 29 149/.55); }
+.editor-mock:hover{ transform:none; }
+.editor-top{ background:#171233; }
+.export-chip{ background:#6D28D9; box-shadow:none; border-radius:.6rem; }
+.editor-side{ background:#1E1B3A; }
+.editor-side .side-active{ background:#6D28D9; }
+.ba-after{ box-shadow:0 0 0 1.5px #A855F7 inset; }
+.demo-bar{ height:.55rem; background:#EDE9FE; }
+.demo-bar-fill{ background:#7C3AED; }
+.price-big{ font-size:clamp(3.5rem,8vw,5.5rem); }
+.final-cta{ border-radius:1.4rem; padding:3.25rem 1.5rem; background:linear-gradient(120deg,#4C1D95,#7C3AED 60%,#A21CAF); box-shadow:0 32px 64px -40px rgb(124 58 237/.65); }
+.cta-white{ border-radius:.9rem !important; height:3.15rem !important; }
+.footer-bg{ background:#FAF9FF; }
+.login-panel{ background:linear-gradient(155deg,#3B1470 0%,#5B21B6 58%,#86198F 100%); }
+.login-card{ box-shadow:0 24px 54px -38px rgb(76 29 149/.5); }
+.panel{ border-radius:1rem; box-shadow:0 14px 34px -30px rgb(76 29 149/.4); }
+:focus-visible{ outline:2px solid #7C3AED; outline-offset:2px; }
+@media (prefers-reduced-motion:reduce){ .feature-card:hover,.step-card:hover,.sre-home .cta-primary:hover{ transform:none; } }
