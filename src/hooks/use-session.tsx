@@ -15,9 +15,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     let receivedEvent = false;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const loadingTimeout = setTimeout(() => { if (mounted) setLoading(false); }, 10000);
-    void supabase.auth.getSession().then(({ data }) => {
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) { void supabase.auth.signOut({ scope: "local" }).catch(() => {}); if (mounted) { setSession(null); setLoading(false); } return; }
       if (mounted && !receivedEvent) { currentId = data.session?.user.id ?? null; setSession(data.session); setLoading(false); }
-    }).catch(() => { if (mounted) setLoading(false); });
+    }).catch(() => { void supabase.auth.signOut({ scope: "local" }).catch(() => {}); if (mounted) { setSession(null); setLoading(false); } });
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       if (!mounted) return;
       receivedEvent = true;

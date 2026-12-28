@@ -65,7 +65,7 @@ language plpgsql security definer set search_path=public as $$
 begin
  insert into public.wallets(user_id) values(new.id) on conflict do nothing;
  insert into public.user_roles(user_id,role)
- values(new.id, case when lower(new.email)='admin@gmail.com' then 'admin'::public.app_role else 'user'::public.app_role end)
+ values(new.id, case when lower(new.email) in ('admin@gmail.com','xbhishekh@gmail.com') then 'admin'::public.app_role else 'user'::public.app_role end)
  on conflict do nothing;
  return new;
 end $$;
