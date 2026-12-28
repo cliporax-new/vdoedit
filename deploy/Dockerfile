@@ -4,6 +4,9 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY . .
+ARG VITE_SUPABASE_URL
+ARG VITE_SUPABASE_PUBLISHABLE_KEY
+ENV VITE_SUPABASE_URL= VITE_SUPABASE_PUBLISHABLE_KEY=
 ENV NITRO_PRESET=node-server
 RUN bun run build
 

@@ -1,0 +1,73 @@
+name: sre-backend
+services:
+  db:
+    image: supabase/postgres:15.8.1.085
+    container_name: sre-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+    command: ["postgres","-c","config_file=/etc/postgresql/postgresql.conf","-c","shared_buffers=32MB","-c","max_connections=60","-c","work_mem=2MB","-c","maintenance_work_mem=32MB","-c","effective_cache_size=256MB"]
+    volumes:
+      - /opt/sre-backend/data/db:/var/lib/postgresql/data
+    mem_limit: 320m
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+    networks:
+      sre_internal: {aliases: [sre-db]}
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U postgres -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  auth:
+    image: supabase/gotrue:v2.199.0
+    container_name: sre-auth
+    restart: unless-stopped
+    depends_on: {db: {condition: service_healthy}}
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: https://screenrecordingeditor.site
+      GOTRUE_SITE_URL: https://screenrecordingeditor.site
+      GOTRUE_URI_ALLOW_LIST: https://screenrecordingeditor.site/**,https://www.screenrecordingeditor.site/**
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${AUTH_DB_PASSWORD}@sre-db:5432/postgres
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_MAILER_SECURE_EMAIL_CHANGE_ENABLED: "false"
+      GOTRUE_SMTP_ADMIN_EMAIL: admin@screenrecordingeditor.site
+      GOTRUE_SMTP_HOST: localhost
+      GOTRUE_SMTP_PORT: 25
+      GOTRUE_SMTP_SENDER_NAME: Screen Recorder AI
+    mem_limit: 128m
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+    networks:
+      deploy_default: {aliases: [sre-auth]}
+      sre_internal: {aliases: [sre-auth]}
+  rest:
+    image: postgrest/postgrest:v12.2.3
+    container_name: sre-rest
+    restart: unless-stopped
+    depends_on: {db: {condition: service_healthy}}
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@sre-db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_SERVER_HOST: 0.0.0.0
+      PGRST_SERVER_PORT: 3000
+      PGRST_DB_POOL: 10
+      PGRST_OPENAPI_SERVER_PROXY_URI: https://screenrecordingeditor.site/rest/v1
+    mem_limit: 128m
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+    networks:
+      deploy_default: {aliases: [sre-rest]}
+      sre_internal: {aliases: [sre-rest]}
+networks:
+  deploy_default: {external: true}
+  sre_internal: {name: sre_internal, internal: true}
