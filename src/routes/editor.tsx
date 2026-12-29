@@ -590,7 +590,7 @@ function Index() {
           <p className="break-words text-sm font-semibold">{pendingUpload?.file.name}</p>
           <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border py-3 text-sm"><span>Wallet balance</span><strong>{wallet.isPending ? "Loading…" : wallet.isError ? "Unavailable" : `$${((wallet.data ?? 0) / 100).toFixed(2)}`}</strong><Button variant="ghost" size="icon" aria-label="Refresh upload balance" title="Refresh balance" disabled={wallet.isFetching || Boolean(busy)} onClick={() => void wallet.refetch()}><RotateCcw className={wallet.isFetching ? "animate-spin" : ""} /></Button></div>
           {!wallet.isPending && !wallet.isError && (wallet.data ?? 0) < 100 && <p role="alert" className="text-sm text-destructive">Add at least $1 to your wallet before uploading. No charge has been made.</p>}
-          {(wallet.data ?? 0) < 100 && <p className="text-xs text-muted-foreground">Online payment is paused for now. Ask the admin to add funds to your wallet, then select your video again. Upload costs $1; export is free.</p>}
+          {(wallet.data ?? 0) < 100 && <p className="text-xs text-muted-foreground">Add funds in your Wallet with OxaPay, then select your video again. Upload costs $1; export is free.</p>}
           {payError && <p role="alert" className="text-sm text-destructive">{payError}</p>}
           {uploadError && <p role="alert" className="break-words text-sm text-destructive">{uploadError}</p>}
           {uploadError && busy !== "prepare" && <Button variant="secondary" onClick={() => { const input = uploadRef.current; if (input) { input.value = ""; input.click(); } }}><Upload />Choose the video again</Button>}

@@ -105,7 +105,17 @@ function WalletPage() {
           </div>
           <div className="space-y-3 pt-7">
             <h2 className="font-display text-xl">Add funds</h2>
-            <p role="status" className="flex items-start gap-2 rounded-lg border border-border bg-panel p-4 text-sm leading-6"><ShieldCheck className="mt-1 size-4 shrink-0 text-primary" />Online payment is paused for now. Contact the admin to add dollars to your wallet manually. Your balance updates here once it is added.</p>
+            {config.data?.ready === false ? <p role="status" className="flex items-start gap-2 rounded-lg border border-border bg-panel p-4 text-sm leading-6"><ShieldCheck className="mt-1 size-4 shrink-0 text-primary" />Online payment is temporarily unavailable. Please try again in a few minutes.</p> : <>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Choose amount">
+                {["5", "10", "20"].map(v => <Button key={v} type="button" variant={amount === v ? "default" : "outline"} className="h-11 min-w-20" onClick={() => { setAmount(v); setAmountTouched(false); setError(""); }}>${v}</Button>)}
+              </div>
+              <label className="block text-sm font-medium" htmlFor="topup-amount">Custom amount (USD)</label>
+              <Input id="topup-amount" inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setError(""); }} onBlur={() => setAmountTouched(true)} aria-invalid={amountError} placeholder="5.00" className="h-11" />
+              {amountError && <p role="alert" className="text-sm text-destructive">Enter an amount from $1.00 to $1,000.00, with at most two decimal places.</p>}
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+              <Button type="button" className="h-11 w-full sm:w-auto" disabled={busy || config.isPending} onClick={() => void addFunds()}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}{busy ? "Starting payment…" : `Pay ${amountCents !== null ? formatUsd(amountCents) : ""} with OxaPay`}</Button>
+              <p className="flex items-start gap-2 text-xs leading-5 text-muted-foreground"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />You will be redirected to OxaPay to pay. Your balance updates automatically after payment is confirmed.</p>
+            </>}
           </div>
           <p className="mt-5 border-t border-border pt-4 text-xs leading-5 text-muted-foreground">Each upload costs $1, deducted after preparation. Editing, export and downloads are free for that upload. A new upload costs another $1.</p>
         </section>

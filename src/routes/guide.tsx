@@ -21,7 +21,7 @@ const FAQ = [
   ["Is my video uploaded to your server?", "No. Editing, tracking and export run in your own browser. Only a single still frame is sent to the AI to read the text."],
   ["Which formats work?", "Any common video format. If your browser can't play it directly, it's converted to MP4 on your device."],
   ["The old text flashes for a moment — what do I do?", "Detect on a frame where the text is sharp, then Save again. Tracking follows text through scrolling and tab changes."],
-  ["How do I add money?", "Online payment is paused for now. Contact the admin to add funds to your wallet manually; your balance updates in Wallet once added."],
+  ["How do I add money?", "Open Wallet, choose an amount under Add funds, and pay with OxaPay. Your balance updates automatically after payment is confirmed."],
 ];
 
 function Guide() {
