@@ -267,6 +267,36 @@ describe("row label box tightening", () => {
     expect(Math.round(s.w * W)).toBe(200);
     expect(s.fg).toBe("#141414");
   });
+  it("recovers the whole word from a clipped AI box instead of half-erasing it", () => {
+    // Light audience screen: Germany label, magenta bar below, percentage right.
+    const W = 720, H = 1280;
+    const data = new Uint8ClampedArray(W * H * 4).fill(255);
+    const paint = (x0: number, x1: number, y0: number, y1: number, rgb: number[]) => {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data.set([...rgb, 255], (y * W + x) * 4);
+    };
+    for (let x = 62; x < 197; x++) if (x % 5 < 3) paint(x, x + 1, 586, 614, [35, 35, 35]); // Germany letters
+    paint(60, 101, 628, 640, [220, 0, 180]); // bar fill
+    paint(101, 660, 628, 640, [238, 238, 242]); // bar track
+    for (let x = 602; x < 689; x++) if (x % 5 < 3) paint(x, x + 1, 586, 614, [35, 35, 35]); // 6.8%
+    const ctx = { getImageData: (x: number, y: number, w: number, h: number) => {
+      const out = new Uint8ClampedArray(w * h * 4);
+      for (let r = 0; r < h; r++) out.set(data.subarray(((y + r) * W + x) * 4, ((y + r) * W + x + w) * 4), r * w * 4);
+      return { data: out };
+    } };
+    // Clipped to the left half of the word, as a band-seam duplicate returns.
+    const clipped = analyzeBox(ctx as unknown as CanvasRenderingContext2D, W, H,
+      { text: "Germany", x: 58 / W, y: 578 / H, w: 70 / W, h: 36 / H });
+    expect(Math.round(clipped.x * W)).toBe(62);
+    expect(Math.round(clipped.w * W)).toBeGreaterThanOrEqual(130);
+    expect(Math.round(clipped.y * H)).toBe(586);
+    expect(Math.round(clipped.h * H)).toBe(28);
+    // A tall box reaching into the next row still picks the labelled row.
+    for (let x = 62; x < 316; x++) if (x % 5 < 3) paint(x, x + 1, 695, 723, [35, 35, 35]); // United Kingdom
+    const tall = analyzeBox(ctx as unknown as CanvasRenderingContext2D, W, H,
+      { text: "Germany", x: 58 / W, y: 578 / H, w: 220 / W, h: 150 / H });
+    expect(Math.round(tall.y * H)).toBe(586);
+    expect(Math.round(tall.h * H)).toBe(28);
+  });
   it("shrinks a long replacement to the neighbour space, not the frame edge", () => {
     const ctx = {
       font: "", fillStyle: "", textBaseline: "", fillRect: () => {}, fillText: () => {},
@@ -399,6 +429,15 @@ describe("detection reading order and recall", () => {
       { text: "Status", x: .1, y: .2, w: .15, h: .025 },
     ];
     expect(dedupeBoxes(boxes).map(b => b.text).sort()).toEqual(["Ineligible", "Status", "You can use the label"]);
+  });
+  it("merges a clipped band duplicate into the full box by union", () => {
+    const out = dedupeBoxes([
+      { text: "Germany", x: .08, y: .45, w: .1, h: .02 },
+      { text: "Germany", x: .08, y: .45, w: .19, h: .028 },
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]?.w).toBeCloseTo(.19);
+    expect(out[0]?.h).toBeCloseTo(.028);
   });
   it("drops malformed boxes and clamps coordinates", () => {
     const out = sanitizeBoxes([

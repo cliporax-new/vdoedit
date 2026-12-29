@@ -106,11 +106,19 @@ export function guessWeight(text: string, coverage: number, bw: number, bh: numb
 
 /** Tighten AI box to the actual text pixels and sample bg/fg colors and weight. */
 export function analyzeBox(ctx: CanvasRenderingContext2D, W: number, H: number, b: Box & { text?: string }) {
-  const m = 0.25;
-  const x0 = Math.max(0, Math.floor((b.x - b.h * m * (H / W)) * W));
-  const y0 = Math.max(0, Math.floor((b.y - b.h * m) * H));
-  const x1 = Math.min(W, Math.ceil((b.x + b.w) * W + b.h * m * H));
-  const y1 = Math.min(H, Math.ceil((b.y + b.h + b.h * m) * H));
+  // The AI sometimes returns a clipped box (half a word, or only the bar
+  // under a label). A box far narrower than its own text should be is the
+  // tell: search wider so the ink snap below can recover the whole word
+  // instead of erasing half of it and drawing a tiny replacement.
+  const bhPx = Math.max(1, b.h * H);
+  const expectedW = (b.text?.trim().length ?? 0) * bhPx * 0.52;
+  const deficit = Math.max(0, expectedW - b.w * W);
+  const expandX = Math.min(W * 0.25, Math.max(bhPx * 0.5, deficit + bhPx));
+  const expandY = bhPx * 0.65;
+  const x0 = Math.max(0, Math.floor(b.x * W - expandX));
+  const y0 = Math.max(0, Math.floor(b.y * H - expandY));
+  const x1 = Math.min(W, Math.ceil((b.x + b.w) * W + expandX));
+  const y1 = Math.min(H, Math.ceil((b.y + b.h) * H + expandY));
   const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0);
   const d = ctx.getImageData(x0, y0, w, h).data;
   const bg = dominantColor(d, w);
@@ -118,37 +126,42 @@ export function analyzeBox(ctx: CanvasRenderingContext2D, W: number, H: number, 
   const dist = (i: number) => Math.abs((d[i] ?? 0) - bg[0]) + Math.abs((d[i + 1] ?? 0) - bg[1]) + Math.abs((d[i + 2] ?? 0) - bg[2]);
   for (let i = 0; i < d.length; i += 4) { const dd = dist(i); if (dd > diff) { diff = dd; best = [d[i] ?? 0, d[i + 1] ?? 0, d[i + 2] ?? 0]; } }
   // Antialiased edges count as text, so the box keeps the real letter height.
-  const edge = Math.max(30, diff * 0.3);
+  const edge = Math.min(100, Math.max(30, diff * 0.3));
   // The AI box can include the caption above or below a value. Do not union
   // those separate lines into one tall font: select the target ink band first.
   const coreLeft = Math.max(0, Math.floor(b.x * W) - x0);
   const coreRight = Math.min(w, Math.ceil((b.x + b.w) * W) - x0);
   const coreTop = b.y * H - y0, coreBottom = (b.y + b.h) * H - y0;
-  const bands: { top: number; bottom: number; ink: number }[] = [];
-  let band: { top: number; bottom: number; ink: number } | undefined;
+  const bands: { top: number; bottom: number; ink: number; maxRow: number }[] = [];
+  let band: { top: number; bottom: number; ink: number; maxRow: number } | undefined;
   const gap = Math.min(2, Math.max(1, Math.floor(b.h * H * .06)));
   for (let y = 0; y < h; y++) {
     let count = 0;
     for (let x = coreLeft; x < coreRight; x++) if (dist((y * w + x) * 4) > edge) count++;
     if (!count) continue;
     if (!band || y - band.bottom > gap + 1) {
-      band = { top: y, bottom: y, ink: count }; bands.push(band);
-    } else { band.bottom = y; band.ink += count; }
+      band = { top: y, bottom: y, ink: count, maxRow: count }; bands.push(band);
+    } else { band.bottom = y; band.ink += count; band.maxRow = Math.max(band.maxRow, count); }
   }
-  const score = (candidate: { top: number; bottom: number; ink: number }) => {
+  const score = (candidate: { top: number; bottom: number; ink: number; maxRow: number }) => {
+    const height = candidate.bottom - candidate.top + 1;
     const overlap = Math.max(0, Math.min(candidate.bottom + 1, coreBottom) - Math.max(candidate.top, coreTop));
     const distance = Math.abs((candidate.top + candidate.bottom + 1) / 2 - (coreTop + coreBottom) / 2);
-    return overlap > 0 ? candidate.ink * (overlap / (candidate.bottom - candidate.top + 1)) / (1 + distance / Math.max(1, b.h * H)) : 0;
+    // sqrt(ink): a longer neighbouring line must not outvote the labelled
+    // one just for having more letters, and proximity to the AI box centre
+    // decides. A long solid thin band is a progress bar, not text.
+    const barLike = height <= bhPx * 0.75 && candidate.maxRow > height * 3.2 ? 0.3 : 1;
+    return Math.sqrt(candidate.ink) * (overlap > 0 ? overlap / height : 0.35)
+      / (1 + distance / Math.max(1, bhPx * 0.6)) * barLike;
   };
   const target = bands.reduce<typeof band>((bestBand, candidate) => !bestBand || score(candidate) > score(bestBand) ? candidate : bestBand, undefined);
   const targetTop = target && score(target) > 0 ? target.top : 0;
   const targetBottom = target && score(target) > 0 ? target.bottom + 1 : h;
-  // Scan only the AI box's own columns (plus a small pad for a slightly tight
-  // box). Scanning the whole expanded region lets a neighbouring value, bar
-  // or icon on the same row inflate the box, so the erase patch wiped the
-  // percentage and the replacement was sized/placed from the wrong width.
-  const padX = Math.max(2, Math.round(b.h * H * 0.35));
-  const scanLeft = Math.max(0, coreLeft - padX), scanRight = Math.min(w, coreRight + padX);
+  // Scan the expanded region, then keep only the ink run that overlaps the
+  // AI box (below). A clipped box recovers its whole word; a neighbouring
+  // value, chip or icon is a separate run across a wide gap and is dropped,
+  // so the erase patch never wipes the percentage beside the label.
+  const scanLeft = 0, scanRight = w;
   let minX = w, minY = h, maxX = -1, maxY = -1;
   for (let y = targetTop; y < targetBottom; y++) for (let x = scanLeft; x < scanRight; x++) {
     if (dist((y * w + x) * 4) > edge) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
@@ -170,9 +183,18 @@ export function analyzeBox(ctx: CanvasRenderingContext2D, W: number, H: number, 
     if (runStart >= 0) runs.push({ left: runStart, right: scanRight - 1 });
     const usable = runs.filter(r => r.right - r.left >= 2);
     if (usable.length > 1) {
-      const pick = usable.reduce((bestRun, r) =>
-        Math.abs(r.left - coreLeft) < Math.abs(bestRun.left - coreLeft) ? r : bestRun, usable[0]!);
+      const overlapOf = (r: { left: number; right: number }) =>
+        Math.max(0, Math.min(r.right + 1, coreRight) - Math.max(r.left, coreLeft));
+      const pick = usable.reduce((bestRun, r) => {
+        const ro = overlapOf(r), bo = overlapOf(bestRun);
+        if (ro !== bo) return ro > bo ? r : bestRun;
+        return Math.abs(r.left - coreLeft) < Math.abs(bestRun.left - coreLeft) ? r : bestRun;
+      }, usable[0]!);
       minX = pick.left; maxX = pick.right;
+      // Letter height from the picked run only, never a taller neighbour.
+      minY = h; maxY = -1;
+      for (let y = targetTop; y < targetBottom; y++) for (let x = minX; x <= maxX; x++)
+        if (dist((y * w + x) * 4) > edge) { if (y < minY) minY = y; if (y > maxY) maxY = y; }
     }
   }
   // Colour and weight from the picked run only (never the percentage beside
@@ -358,8 +380,11 @@ export function sanitizeBoxes(boxes: DetectedBox[]): DetectedBox[] {
 export function dedupeBoxes<T extends DetectedBox>(boxes: T[]): T[] {
   const kept: T[] = [];
   const norm = (t: string) => t.trim().toLowerCase().replace(/\s+/g, " ");
-  for (const b of [...boxes].sort((a, z) => a.w * a.h - z.w * z.h)) {
-    const dup = kept.some(k => {
+  // Largest first, and same-text duplicates merge by union: a band-seam copy
+  // can be clipped to half a word, and keeping that small box (the old
+  // smallest-first rule) drew a tiny replacement over half-erased letters.
+  for (const b of [...boxes].sort((a, z) => z.w * z.h - a.w * a.h)) {
+    const dupOf = kept.find(k => {
       const ix = Math.max(0, Math.min(k.x + k.w, b.x + b.w) - Math.max(k.x, b.x));
       const iy = Math.max(0, Math.min(k.y + k.h, b.y + b.h) - Math.max(k.y, b.y));
       const inter = ix * iy;
@@ -370,7 +395,13 @@ export function dedupeBoxes<T extends DetectedBox>(boxes: T[]): T[] {
       const centreDist = Math.hypot((k.x + k.w / 2) - (b.x + b.w / 2), (k.y + k.h / 2) - (b.y + b.h / 2));
       return iou > 0.45 || (overlapMin > 0.8 && (sameText || centreDist < Math.max(k.h, b.h) * 0.6));
     });
-    if (!dup) kept.push(b);
+    if (!dupOf) kept.push({ ...b });
+    else if (norm(dupOf.text) === norm(b.text)) {
+      const x = Math.min(dupOf.x, b.x), y = Math.min(dupOf.y, b.y);
+      dupOf.w = Math.max(dupOf.x + dupOf.w, b.x + b.w) - x;
+      dupOf.h = Math.max(dupOf.y + dupOf.h, b.y + b.h) - y;
+      dupOf.x = x; dupOf.y = y;
+    }
   }
   return kept;
 }
