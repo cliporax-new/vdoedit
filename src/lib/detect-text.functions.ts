@@ -5,14 +5,12 @@ export type TextBox = { text: string; x: number; y: number; w: number; h: number
 
 const schema = {
   type: "object",
-  additionalProperties: false,
   required: ["boxes"],
   properties: {
     boxes: {
       type: "array",
       items: {
         type: "object",
-        additionalProperties: false,
         required: ["text", "x", "y", "w", "h"],
         properties: {
           text: { type: "string" },
@@ -34,26 +32,39 @@ export const detectText = createServerFn({ method: "POST" })
     const prompt = "Detect EVERY readable text line in this screenshot, scanning systematically from top to bottom and left to right so nothing is missed. Include headings, labels, values, percentages, numbers, small grey subtext, button text, menu items, timestamps and status text, even when small, faint or repeated elsewhere. Before finishing, scan the image once more row by row and add any line you missed. Return the boxes in reading order: top line first, and within one row left to right. For each, return the exact text character for character as shown (keep digits, decimal points, %, commas, capitalisation and spacing; never guess or round) and a tight bounding box around only those letters with x, y, w, h as fractions (0-1) of image width/height, top-left origin. One box per label or value: a row label and its value on the right are separate boxes, and stacked lines are separate boxes even when close together. Do not include icons, arrows or chevrons (such as > or \u203a) in the text or the box.";
     const geminiKey = process.env['GEMINI_API_KEY'];
     if (geminiKey) {
-      const model = process.env['GEMINI_MODEL'] || 'gemini-2.5-flash';
+      const model = process.env['GEMINI_MODEL'] || 'gemini-3.5-flash-lite';
       const m = data.image.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.*)$/s);
       if (!m) return { boxes: [], error: 'The video frame could not be read. Click Detect text again.', retry: true };
+      // Gemini regularly answers 503 (high demand) or times out on one band.
+      // Without a retry that band silently vanished and only half the screen
+      // was detected, so retry transient failures here before giving up.
+      let r: Response | undefined;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt) await new Promise((res) => setTimeout(res, attempt * 1500));
+        try {
+          r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: 'POST',
+            signal: AbortSignal.timeout(60_000),
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: m[1], data: m[2] } }] }],
+              generationConfig: { responseMimeType: 'application/json', responseSchema: schema, maxOutputTokens: 8192, temperature: 0 },
+            }),
+          });
+        } catch { r = undefined; continue; }
+        if (r.ok || (r.status !== 429 && r.status < 500)) break;
+      }
       try {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-          method: 'POST',
-          signal: AbortSignal.timeout(75_000),
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: m[1], data: m[2] } }] }],
-            generationConfig: { responseMimeType: 'application/json', responseSchema: schema },
-          }),
-        });
+        if (!r) return { boxes: [], error: 'Text detection timed out. Click Detect text again.', retry: true };
         if (!r.ok) {
           const t = await r.text().catch(() => '');
           return { boxes: [], error: r.status === 429 ? 'Too many requests right now. Wait a few seconds and click Detect text again.' : `AI detection error ${r.status}. Please contact the site admin.`, retry: r.status === 429 || r.status >= 500 };
         }
         const j: any = await r.json();
         const text = j?.candidates?.[0]?.content?.parts?.map((x: any) => x.text ?? '').join('') ?? '';
-        return { boxes: (JSON.parse(text) as { boxes: TextBox[] }).boxes };
+        const parsed = (JSON.parse(text) as { boxes: TextBox[] }).boxes;
+        const scale = parsed.some((b) => b.x > 1.5 || b.y > 1.5 || b.w > 1.5 || b.h > 1.5) ? 1000 : 1;
+        return { boxes: parsed.map((b) => ({ text: b.text, x: b.x / scale, y: b.y / scale, w: b.w / scale, h: b.h / scale })) };
       } catch {
         return { boxes: [], error: 'Text detection timed out. Click Detect text again.', retry: true };
       }

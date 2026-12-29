@@ -237,11 +237,11 @@ function Index() {
       // Bind AI coordinates to the frame we sent, not the playback time after the request.
       const t = v.currentTime;
       const duration = v.duration;
-      // Two overlapping horizontal bands instead of one full frame: small text
-      // is larger in each band image, so far less of it is missed. The overlap
-      // keeps lines on the seam whole in at least one band; duplicates from
-      // the overlap are removed after merging.
-      const bands = [{ y0: 0, y1: 0.58 }, { y0: 0.42, y1: 1 }];
+      // Three overlapping horizontal bands instead of one full frame: small
+      // text is larger in each band image, so far less of it is missed on a
+      // dense full screen. The overlaps keep lines on a seam whole in at
+      // least one band; duplicates from the overlaps are removed after merging.
+      const bands = [{ y0: 0, y1: 0.42 }, { y0: 0.33, y1: 0.75 }, { y0: 0.66, y1: 1 }];
       const bandImage = (band: { y0: number; y1: number }) => {
         const sy = Math.round(c.height * band.y0), sh = Math.round(c.height * (band.y1 - band.y0));
         const scale = Math.min(1.6, 1920 / Math.max(c.width, sh), Math.sqrt(2_200_000 / (c.width * sh)));
@@ -258,8 +258,8 @@ function Index() {
         const image = bandImage(band);
         // A dropped connection or a busy AI moment should not need a second click.
         let res: Awaited<ReturnType<typeof detect>> | undefined;
-        for (let attempt = 0; attempt < 2 && !res?.boxes.length; attempt++) {
-          if (attempt) await new Promise(r => setTimeout(r, 800));
+        for (let attempt = 0; attempt < 3 && !res?.boxes.length; attempt++) {
+          if (attempt) await new Promise(r => setTimeout(r, attempt * 1200));
           try { res = await detect({ data: { image } }); }
           catch (e) { if (attempt) throw new Error("Text detection could not reach the server. Check your connection and click Detect text again."); }
           if (res && !res.retry) break;
@@ -317,6 +317,10 @@ function Index() {
       }
       setEdits((p) => sortEditsReadingOrder([...p, ...next]));
       if (next.length === 0) setErr("No text found in the video at this time.");
+      // One band failing used to look like a half-detected screen with no
+      // explanation. Keep what was found, but say plainly it may be partial.
+      else if (aiError || settled.some(r => r.status === "rejected"))
+        setErr("Some text may be missing because detection was interrupted. Click Detect text again to fill the rest.");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Text detection failed.");
     } finally { setBusy(""); }
