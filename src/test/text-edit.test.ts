@@ -521,3 +521,27 @@ describe("slide-out edge extrapolation (exported-video red-icon flash)", () => {
     expect(ctx.fillRect).toHaveBeenCalled();
   });
 });
+
+describe("unsaved replacement preview", () => {
+  it("draws Germany -> united states on the detected frame the editor seeks to", () => {
+    const germany: Edit = {
+      id: "germany", original: "Germany", replacement: "united states",
+      x: .08, y: .62, w: .12, h: .018, start: 0, end: 26.8, t0: 12.9,
+      bg: "#000000", fg: "#ffffff", bold: false, enabled: true,
+    };
+    // Player sat at 12.0s while detection was at 12.9s: unsaved edit is
+    // hidden there, which is why typing now seeks to t0 for a live preview.
+    expect(posAt(germany, 12.0)).toBeNull();
+    expect(posAt(germany, 12.9)).toEqual({ x: .08, y: .62 });
+    const fillText = vi.fn();
+    const ctx = {
+      font: "", fillStyle: "", textBaseline: "", fillRect: vi.fn(), fillText,
+      measureText(text: string) {
+        const size = Number.parseFloat(this.font.split(" ")[1] ?? "0");
+        return { width: text.length * size * .55, actualBoundingBoxLeft: 0, actualBoundingBoxRight: text.length * size * .55, actualBoundingBoxAscent: size * .7, actualBoundingBoxDescent: 0 };
+      },
+    };
+    drawEdits(ctx as unknown as CanvasRenderingContext2D, null, 586, 1280, [germany], 12.9);
+    expect(fillText.mock.calls[0]?.[0]).toBe("united states");
+  });
+});

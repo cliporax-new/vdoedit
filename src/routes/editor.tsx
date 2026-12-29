@@ -325,6 +325,19 @@ function Index() {
   const update = (id: string, patch: Partial<Edit>) =>
     setEdits((p) => p.map((e) => (e.id === id ? { ...e, ...patch } : e)));
 
+  // An unsaved edit has no track yet, so the preview can only draw it on the
+  // frame it was detected on. Typing a replacement while the player sits even
+  // a second away showed the original text and looked broken, so jump the
+  // paused player to the detected frame and the replacement appears live.
+  // Save still does the whole-video tracking scan; typing never scans.
+  const showEditPreview = (e: Edit) => {
+    const v = videoRef.current;
+    if (!v || e.track?.length || e.t0 === undefined) return;
+    if (Math.abs(v.currentTime - e.t0) < 0.3) return;
+    v.pause();
+    v.currentTime = e.t0;
+  };
+
   const onPicture = async (file?: File) => {
     const area = pendingArea.current;
     pendingArea.current = null;
@@ -439,7 +452,7 @@ function Index() {
       ) : (
         <div className="mx-auto max-w-[1600px]">
             <div className="editor-toolbar space-y-3 px-4 py-4 sm:px-6">
-              <EditorWorkflow step={edits.length === 0 ? 1 : !active ? 2 : dirty ? 3 : 4} hint={saving ? "Saving in the background. Keep this tab open — you can move to another screen, detect and edit more meanwhile." : busy === "export" ? "Rendering your edited video. Keep this tab open; a download button appears when it's ready." : edits.length === 0 ? "Pause the video where the text is clear, then click Detect text." : !active ? "Find an original text in Text replacements and type its replacement. Typing turns the edit on." : dirty ? "Edit as many screens as you like — move the video, Detect text, type — then click Save once for the whole video." : downloadReady ? "Click Download ready video to save the MP4 to your device. No extra charge." : "Click Export video · Free. When it finishes, click Download ready video."} />
+              <EditorWorkflow step={edits.length === 0 ? 1 : !active ? 2 : dirty ? 3 : 4} hint={saving ? "Saving in the background. Keep this tab open — you can move to another screen, detect and edit more meanwhile." : busy === "export" ? "Rendering your edited video. Keep this tab open; a download button appears when it's ready." : edits.length === 0 ? "Pause the video where the text is clear, then click Detect text." : !active ? "Find an original text in Text replacements and type its replacement. Typing turns the edit on." : dirty ? "Preview is live. Edit as many screens as you like, then click Save once so replacements follow the whole video before export." : downloadReady ? "Click Download ready video to save the MP4 to your device. No extra charge." : "Click Export video · Free. When it finishes, click Download ready video."} />
              <div className="editor-actions grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               <Button onClick={runDetect} disabled={!!busy} className="editor-tool-btn h-11" variant="secondary">
                 {busy === "detect" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanText className="h-4 w-4" />}
@@ -529,15 +542,15 @@ function Index() {
                   <Input id={`replacement-${e.id}`}
                     aria-label={`New text for ${e.original}`}
                     value={e.replacement}
-                    onChange={(ev) => update(e.id, { replacement: ev.target.value, enabled: ev.target.value !== e.original || e.enabled })}
+                    onChange={(ev) => { update(e.id, { replacement: ev.target.value, enabled: ev.target.value !== e.original || e.enabled }); if (ev.target.value !== e.original) showEditPreview(e); }}
                     className="editor-replace-input min-h-12 w-full bg-background text-base"
                   />
                   {/^inelig/i.test(e.original.trim()) && <p className="text-xs leading-5 text-muted-foreground">Tip: type <strong className="text-foreground">Eligible</strong> and the red icon becomes a green check automatically.</p>}
                   {/^elig/i.test(e.original.trim()) && !/^inelig/i.test(e.original.trim()) && <p className="text-xs leading-5 text-muted-foreground">Tip: type <strong className="text-foreground">Ineligible</strong> and the green icon becomes a red cross automatically.</p>}
                   </>}
                    <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-y border-border py-2 text-sm">
-                     <label htmlFor={`enable-${e.id}`} className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold"><Switch id={`enable-${e.id}`} checked={e.enabled} onCheckedChange={checked => update(e.id, { enabled: checked })} />Enable edit</label>
-                     <span className={e.enabled && !dirty ? "text-success" : "text-muted-foreground"}>{!e.enabled ? "Original kept" : saving ? "Scanning…" : dirty ? "Needs Save" : "Saved ✓"}</span>
+                     <label htmlFor={`enable-${e.id}`} className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold"><Switch id={`enable-${e.id}`} checked={e.enabled} onCheckedChange={checked => { update(e.id, { enabled: checked }); if (checked) showEditPreview(e); }} />Enable edit</label>
+                     <span className={e.enabled && !dirty ? "text-success" : "text-muted-foreground"}>{!e.enabled ? "Original kept" : saving ? "Scanning…" : dirty ? "Preview live · press Save" : "Saved ✓"}</span>
                   </div>
                     {e.bar && !e.image && <>
                       <label htmlFor={`bar-${e.id}`} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-semibold">Match bar to %<Switch id={`bar-${e.id}`} checked={e.barOn !== false} onCheckedChange={checked => update(e.id, { barOn: checked })} /></label>
