@@ -297,16 +297,24 @@ describe("row label box tightening", () => {
     expect(Math.round(tall.y * H)).toBe(586);
     expect(Math.round(tall.h * H)).toBe(28);
   });
-  it("shrinks a long replacement to the neighbour space, not the frame edge", () => {
+  it("fits a long replacement into the neighbour space by condensing, keeping letter height", () => {
+    const scales: number[] = [];
     const ctx = {
       font: "", fillStyle: "", textBaseline: "", fillRect: () => {}, fillText: () => {},
+      save: () => {}, restore: () => {}, translate: () => {},
+      scale: (x: number) => { scales.push(x); },
       measureText(text: string) {
         const size = Number.parseFloat(this.font.split(" ")[1] ?? "0");
         return { width: text.length * size * .6, actualBoundingBoxLeft: 0, actualBoundingBoxRight: text.length * size * .6, actualBoundingBoxAscent: size * .7, actualBoundingBoxDescent: 0 };
       },
     };
     drawEdits(ctx as unknown as CanvasRenderingContext2D, null, 1000, 1000, [{ ...edit, replacement: "United States of America", w: .2, h: .02, maxWidth: .3 }], 16);
-    expect(ctx.measureText("United States of America").width).toBeLessThanOrEqual(300.01);
+    // Effective drawn width fits the 300px neighbour space...
+    expect(ctx.measureText("United States of America").width * (scales[0] ?? 1)).toBeLessThanOrEqual(300.01);
+    // ...by condensing horizontally (0.73x width), with the full original
+    // 20px letter height instead of shrinking uniformly to ~14.6px.
+    expect(scales[0]).toBeCloseTo(0.73, 2);
+    expect(ctx.measureText("United States of America").actualBoundingBoxAscent).toBeCloseTo(20, 1);
   });
 });
 
@@ -582,5 +590,69 @@ describe("unsaved replacement preview", () => {
     };
     drawEdits(ctx as unknown as CanvasRenderingContext2D, null, 586, 1280, [germany], 12.9);
     expect(fillText.mock.calls[0]?.[0]).toBe("united states");
+  });
+});
+
+describe("replacement word size matching", () => {
+  it("does not cap the size for condensed recording digits in a narrow box", () => {
+    const measure = (font: string, text: string) => {
+      const size = Number.parseFloat(font.split(" ")[1] ?? "0");
+      return { width: text.length * size * .7, actualBoundingBoxLeft: 0, actualBoundingBoxRight: text.length * size * .7, actualBoundingBoxAscent: size * .7, actualBoundingBoxDescent: 0 } as TextMetrics;
+    };
+    // 40px-wide box, 20px letters: the old 2x width guard shrank this to ~16px.
+    const size = matchFontSize(measure, 400, "11.1%", 40, 20);
+    expect(size * .7).toBeCloseTo(20);
+  });
+  it("keeps a lowercase replacement at full size despite t/d ascenders", () => {
+    const fonts: string[] = [];
+    const ctx = {
+      font: "", fillStyle: "", textBaseline: "", fillRect: () => {},
+      fillText: vi.fn(function (this: { font: string }) { fonts.push(this.font); }),
+      measureText(text: string) {
+        const size = Number.parseFloat(this.font.split(" ")[1] ?? "0");
+        const asc = text === "united states" ? size * .74 : size * .7;
+        return { width: text.length * size * .55, actualBoundingBoxLeft: 0, actualBoundingBoxRight: text.length * size * .55, actualBoundingBoxAscent: asc, actualBoundingBoxDescent: 0 };
+      },
+    };
+    drawEdits(ctx as unknown as CanvasRenderingContext2D, null, 1000, 1000,
+      [{ ...edit, original: "India", replacement: "united states", w: .2, h: .02 }], 16);
+    const size = Number.parseFloat(fonts[0]?.split(" ")[1] ?? "0");
+    expect(size * .7).toBeCloseTo(20, 1);
+  });
+  it("snaps the full letter height including antialiased top/bottom rows", () => {
+    const W = 720, H = 1280;
+    const data = new Uint8ClampedArray(W * H * 4).fill(255);
+    const paint = (y0: number, y1: number, v: number) => {
+      for (let y = y0; y < y1; y++) for (let x = 62; x < 197; x++) if (x % 5 < 3)
+        data.set([v, v, v, 255], (y * W + x) * 4);
+    };
+    paint(586, 588, 215); // faint antialiased top rows
+    paint(588, 612, 35);  // dark core
+    paint(612, 614, 215); // faint antialiased bottom rows
+    const ctx = { getImageData: (x: number, y: number, w: number, h: number) => {
+      const out = new Uint8ClampedArray(w * h * 4);
+      for (let r = 0; r < h; r++) out.set(data.subarray(((y + r) * W + x) * 4, ((y + r) * W + x + w) * 4), r * w * 4);
+      return { data: out };
+    } };
+    const s = analyzeBox(ctx as unknown as CanvasRenderingContext2D, W, H,
+      { text: "Germany", x: 58 / W, y: 578 / H, w: 150 / W, h: 44 / H });
+    expect(Math.round(s.y * H)).toBe(586);
+    expect(Math.round(s.h * H)).toBe(28);
+  });
+  it("recovers full height from a vertically clipped AI box", () => {
+    const W = 720, H = 1280;
+    const data = new Uint8ClampedArray(W * H * 4).fill(255);
+    for (let y = 586; y < 614; y++) for (let x = 62; x < 197; x++) if (x % 5 < 3)
+      data.set([35, 35, 35, 255], (y * W + x) * 4);
+    const ctx = { getImageData: (x: number, y: number, w: number, h: number) => {
+      const out = new Uint8ClampedArray(w * h * 4);
+      for (let r = 0; r < h; r++) out.set(data.subarray(((y + r) * W + x) * 4, ((y + r) * W + x + w) * 4), r * w * 4);
+      return { data: out };
+    } };
+    // AI box covers only the middle 14px of the 28px letters.
+    const s = analyzeBox(ctx as unknown as CanvasRenderingContext2D, W, H,
+      { text: "Germany", x: 58 / W, y: 593 / H, w: 150 / W, h: 14 / H });
+    expect(Math.round(s.y * H)).toBe(586);
+    expect(Math.round(s.h * H)).toBe(28);
   });
 });

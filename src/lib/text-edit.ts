@@ -114,7 +114,11 @@ export function analyzeBox(ctx: CanvasRenderingContext2D, W: number, H: number, 
   const expectedW = (b.text?.trim().length ?? 0) * bhPx * 0.52;
   const deficit = Math.max(0, expectedW - b.w * W);
   const expandX = Math.min(W * 0.25, Math.max(bhPx * 0.5, deficit + bhPx));
-  const expandY = bhPx * 0.65;
+  // A vertically clipped AI box (half-height) would snap to partial letters
+  // and draw a small replacement. Estimate the true letter height from the
+  // box width and text length, and search that far up/down for the full ink.
+  const estBh = (b.w * W) / Math.max(1, (b.text?.trim().length ?? 0) * 0.64);
+  const expandY = Math.max(bhPx, Math.min(estBh, bhPx * 2.2)) * 0.65;
   const x0 = Math.max(0, Math.floor(b.x * W - expandX));
   const y0 = Math.max(0, Math.floor(b.y * H - expandY));
   const x1 = Math.min(W, Math.ceil((b.x + b.w) * W + expandX));
@@ -216,6 +220,20 @@ export function analyzeBox(ctx: CanvasRenderingContext2D, W: number, H: number, 
     }
     const span = Math.max(1, maxDd - edge);
     for (const q of inkColors) coverage += Math.min(1, (q.dd - edge) / span);
+  }
+  // The strong edge threshold shaves the antialiased top/bottom rows, so the
+  // snapped height can be a few pixels short and the replacement draws
+  // visibly smaller. Re-measure the vertical extent of the picked run with a
+  // weaker threshold, capped so a neighbouring line/bar is never swallowed.
+  if (maxX >= 0) {
+    const weak = Math.max(12, diff * 0.12);
+    const cap = Math.max(2, Math.round(bhPx * 0.18));
+    let top = minY, bottom = maxY;
+    for (let y = Math.max(targetTop, minY - cap); y < minY; y++)
+      for (let x = minX; x <= maxX; x++) if (dist((y * w + x) * 4) > weak) { top = Math.min(top, y); break; }
+    for (let y = maxY + 1; y < Math.min(targetBottom, maxY + 1 + cap); y++)
+      for (let x = minX; x <= maxX; x++) if (dist((y * w + x) * 4) > weak) { bottom = Math.max(bottom, y); break; }
+    minY = top; maxY = bottom;
   }
   const box = maxX < 0 ? b : { x: (x0 + minX) / W, y: (y0 + minY) / H, w: (maxX - minX + 1) / W, h: (maxY - minY + 1) / H };
   const weight = b.text ? guessWeight(b.text, coverage, box.w * W, box.h * H) : 400;
@@ -323,8 +341,11 @@ export function matchFontSize(measure: (font: string, text: string) => TextMetri
   const ow = (m.actualBoundingBoxLeft + m.actualBoundingBoxRight) || m.width || 1;
   const oh = (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) || 70;
   const byHeight = (100 * boxH) / oh, byWidth = (100 * boxW) / ow;
-  // Height is font-independent; width only guards against a badly inflated box.
-  return Math.min(byHeight, byWidth * 2);
+  // Height is font-independent; width only guards against a badly inflated
+  // box. The guard is loose (3x) because recordings often use a condensed
+  // font much narrower than the system font: at 2x it capped the size and
+  // the replacement came out smaller than the original, digits especially.
+  return Math.min(byHeight, byWidth * 3);
 }
 
 
@@ -627,7 +648,10 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
       const originalMetrics = ctx.measureText(e.original);
       const oAsc = originalMetrics.actualBoundingBoxAscent || size * 0.7;
       const replacementAscent = ctx.measureText(e.replacement).actualBoundingBoxAscent;
-      if (replacementAscent > oAsc * 1.02 && replacementAscent > 0) {
+      // A lowercase replacement's t/d ascenders sit a touch above cap height;
+      // shrinking for that made words like "united states" look smaller.
+      const ascentAllowance = /[A-Z]/.test(e.replacement) ? 1.02 : 1.08;
+      if (replacementAscent > oAsc * ascentAllowance && replacementAscent > 0) {
         size *= oAsc / replacementAscent; ctx.font = `${weight} ${size}px ${FONT}`;
       }
       const mt0 = ctx.measureText(e.replacement);
@@ -652,9 +676,18 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
     const neighbourW = e.maxWidth && e.maxWidth * W >= bw * 1.5 ? e.maxWidth * W : Infinity;
     const maxW = rightAligned ? Math.max(bw, e.x * W + bw - 2) : Math.max(bw, Math.min(W - e.x * W - 2, neighbourW));
     let inkW = layout.inkW, leftBearing = layout.leftBearing;
+    // A longer replacement must fit the neighbour space WITHOUT losing letter
+    // height: condense it horizontally first (down to 68% width, like the
+    // condensed fonts in recordings), and only then reduce the font size,
+    // never below 88% of the original size. Uniform shrinking was why a long
+    // word sometimes came out visibly smaller than the original.
+    let scaleX = 1;
     if (nw > maxW) {
-      const scale = maxW / nw;
-      size *= scale; inkW *= scale; leftBearing *= scale;
+      const needed = maxW / nw;
+      scaleX = Math.max(0.68, needed);
+      const sizeFactor = Math.max(0.88, needed / scaleX);
+      size *= sizeFactor;
+      inkW *= scaleX * sizeFactor; leftBearing *= scaleX * sizeFactor;
     }
     ctx.font = `${weight} ${size}px ${FONT}`;
     ctx.fillStyle = e.fg;
@@ -666,7 +699,15 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
     // (the 880.21 vs 880 px failure) and the value drifted off its column.
     const snap = (v: number) => Math.round(v * 2) / 2;
     const originX = rightAligned ? snap(e.x * W + bw) - inkW + leftBearing : snap(e.x * W + leftBearing);
-    ctx.fillText(e.replacement, originX, snap(baseline));
+    if (scaleX < 0.999 && typeof ctx.save === "function" && typeof ctx.translate === "function") {
+      ctx.save();
+      ctx.translate(originX, 0);
+      ctx.scale(scaleX, 1);
+      ctx.fillText(e.replacement, 0, snap(baseline));
+      ctx.restore();
+    } else {
+      ctx.fillText(e.replacement, originX, snap(baseline));
+    }
   }
 }
 
