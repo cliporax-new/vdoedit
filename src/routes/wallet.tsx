@@ -42,7 +42,7 @@ function WalletPage() {
   const availability = useServerFn(paymentAvailability), topup = useServerFn(startTopup), passCheckout = useServerFn(startPass);
   const myPass = useMyPass(session?.user.id);
   const [passBusy, setPassBusy] = useState(""), [passError, setPassError] = useState(""), [passMsg, setPassMsg] = useState(""), [deviceState, setDeviceState] = useState<boolean | null>(null);
-  const [amount, setAmount] = useState("5"), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [amount, setAmount] = useState("2"), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const config = useQuery({ queryKey: ["payment-availability"], queryFn: () => availability(), enabled: Boolean(session), staleTime: 30000 });
   const amountCents = topupAmountCents(amount);
   const [amountTouched, setAmountTouched] = useState(false);
@@ -104,8 +104,11 @@ function WalletPage() {
     <SiteHeader />
     <div className="mx-auto max-w-5xl px-4 pb-12 pt-8 sm:px-6">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div><p className="text-sm font-bold text-primary">Your account</p><h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Wallet &amp; Pass</h1><p className="mt-2 break-all text-sm text-muted-foreground">{session.user.email}</p><p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">Pay $1 per upload from your wallet on any device — or buy a Pass for unlimited uploads on 1 device.</p></div>
-        <Button asChild variant="outline" className="h-11"><Link to="/editor"><Film className="size-4" />Upload video</Link></Button>
+        <div><p className="text-sm font-bold text-primary">Your account</p><h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Wallet &amp; Pass</h1><p className="mt-2 break-all text-sm text-muted-foreground">{session.user.email}</p><p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">Single video? Top up below and pay $1 per upload on any device. Many videos? An Unlimited Pass is further down this page.</p></div>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline" className="header-support h-11"><Link to="/support"><Headset className="size-4" />Support</Link></Button>
+          <Button asChild variant="outline" className="h-11"><Link to="/editor"><Film className="size-4" />Upload video</Link></Button>
+        </div>
       </div>
       {search.payment && <div role="status" className="mb-6 flex flex-wrap items-start gap-3 rounded-lg border border-border bg-panel p-4">
         {payment.data?.status === "paid" ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" /> : <Clock3 className="mt-0.5 size-5 shrink-0 text-muted-foreground" />}
@@ -121,8 +124,7 @@ function WalletPage() {
         </p>
         {search.order && payment.data?.status !== "paid" && <Button variant="outline" size="sm" disabled={payment.isFetching} onClick={() => void payment.refetch()}><RefreshCw className={payment.isFetching ? "size-4 animate-spin" : "size-4"} />Check status</Button>}
       </div>}
-      <PassSection pass={myPass} balance={bal} busy={passBusy} error={passError} msg={passMsg} deviceState={deviceState}
-        onOxaPay={buyPassOxaPay} onWallet={buyPassWallet} paymentsReady={config.data?.ready !== false} />
+      {myPass.data?.active && <p className="pass-active-banner mb-6"><Ticket className="size-5 shrink-0 text-primary" /><span><strong>{passPlan(myPass.data.plan_id)?.name ?? "Pass"} active</strong> — {passExpiryLabel(myPass.data)} · unlimited uploads · device limit {myPass.data.device_limit}. Pass details are below your wallet.</span></p>}
       <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr]">
         <section className="min-w-0" aria-labelledby="balance-title">
           <div className="rounded-[1.1rem] border border-[#EAE6F5] bg-white px-6 py-6 shadow-[0_18px_40px_-30px_rgb(76_29_149/0.45)]">
@@ -133,13 +135,14 @@ function WalletPage() {
             </>}
           </div>
           <div className="space-y-3 pt-7">
-            <h2 className="font-display text-xl">Add funds</h2>
+            <h2 className="font-display text-xl">Add funds — single uploads</h2>
+            <p className="text-sm leading-6 text-muted-foreground">Start with $1 or $2 for one or two videos. Wallet uploads work on unlimited devices.</p>
             {config.data?.ready === false ? <p role="status" className="flex items-start gap-2 rounded-lg border border-border bg-panel p-4 text-sm leading-6"><ShieldCheck className="mt-1 size-4 shrink-0 text-primary" />Online payment is temporarily unavailable. Please try again in a few minutes.</p> : <>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Choose amount">
-                {["5", "10", "20"].map(v => <Button key={v} type="button" variant={amount === v ? "default" : "outline"} className="h-11 min-w-20" onClick={() => { setAmount(v); setAmountTouched(false); setError(""); }}>${v}</Button>)}
+              <div className="amount-row" role="group" aria-label="Choose amount">
+                {["1", "2", "5", "10", "20"].map(v => <Button key={v} type="button" variant={amount === v ? "default" : "outline"} onClick={() => { setAmount(v); setAmountTouched(false); setError(""); }}>${v}</Button>)}
               </div>
               <label className="block text-sm font-medium" htmlFor="topup-amount">Custom amount (USD)</label>
-              <Input id="topup-amount" inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setError(""); }} onBlur={() => setAmountTouched(true)} aria-invalid={amountError} placeholder="5.00" className="h-11" />
+              <Input id="topup-amount" inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setError(""); }} onBlur={() => setAmountTouched(true)} aria-invalid={amountError} placeholder="2.00" className="h-11" />
               {amountError && <p role="alert" className="text-sm text-destructive">Enter an amount from $1.00 to $1,000.00, with at most two decimal places.</p>}
               {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
               <Button type="button" className="h-11 w-full sm:w-auto" disabled={busy || config.isPending} onClick={() => void addFunds()}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}{busy ? "Starting payment…" : `Pay ${amountCents !== null ? formatUsd(amountCents) : ""} with OxaPay`}</Button>
@@ -165,6 +168,10 @@ function WalletPage() {
           </ul> : <div className="flex min-h-64 flex-col items-center justify-center gap-3 border-y border-border text-center"><Wallet className="size-8 text-muted-foreground" strokeWidth={1.5} /><h3 className="font-medium">No transactions yet</h3><p className="max-w-xs text-sm text-muted-foreground">Completed top-ups and video charges will appear here.</p></div>}
         </section>
       </div>
+      <div className="mt-12 border-t border-border pt-10">
+        <PassSection pass={myPass} balance={bal} busy={passBusy} error={passError} msg={passMsg} deviceState={deviceState}
+          onOxaPay={buyPassOxaPay} onWallet={buyPassWallet} paymentsReady={config.data?.ready !== false} />
+      </div>
     </div>
   </main>;
 }
@@ -178,7 +185,7 @@ function PassSection({ pass, balance, busy, error, msg, deviceState, onOxaPay, o
   return <section className="mb-10" aria-labelledby="pass-title">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h2 id="pass-title" className="flex items-center gap-2 font-display text-2xl font-extrabold"><Ticket className="size-6 text-primary" />Unlimited Pass</h2>
+        <h2 id="pass-title" className="flex items-center gap-2 font-display text-2xl font-extrabold"><Ticket className="size-6 text-primary" />Or go unlimited with a Pass</h2>
         <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">Upload and edit unlimited videos while your pass is valid. <strong className="text-foreground">A pass works on 1 device only</strong> — the first device you use it on. Need a second device? <Link to="/support" search={{ topic: "extra_device" }} className="font-semibold text-primary underline">Ask Support</Link> and we can raise your device limit.</p>
       </div>
       <Button asChild variant="outline" className="h-11"><Link to="/support"><Headset className="size-4" />Support</Link></Button>

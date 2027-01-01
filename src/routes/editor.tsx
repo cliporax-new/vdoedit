@@ -564,7 +564,7 @@ function Index() {
           ) : (
             <p className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold"><Wallet className="size-4 text-primary" />$1 per upload, any device <span className="text-success">· or a Pass for unlimited uploads on 1 device</span></p>
           )}
-          <div className="flex flex-wrap justify-center gap-3"><Button asChild variant="outline" className="editor-tool-btn h-11"><Link to="/guide">Read the step-by-step guide</Link></Button><Button asChild variant="ghost" className="editor-tool-btn h-11"><Link to="/wallet">Wallet, Pass & add funds</Link></Button></div>
+          <div className="flex flex-wrap justify-center gap-3"><Button asChild variant="outline" className="editor-tool-btn h-11"><Link to="/guide">Read the step-by-step guide</Link></Button><Button asChild variant="ghost" className="editor-tool-btn h-11"><Link to="/wallet">Wallet & add funds</Link></Button><Button asChild variant="outline" className="editor-tool-btn header-support h-11"><Link to="/support">Support</Link></Button></div>
         </section>
       ) : (
         <div className="mx-auto max-w-[1600px]">

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CheckCircle2, ArrowRight, HelpCircle } from "lucide-react";
+import { CheckCircle2, ArrowRight, HelpCircle, Headset } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SiteHeader } from "@/components/site-header";
 import { GUIDE_STEPS } from "@/lib/guide-steps";
@@ -26,7 +26,7 @@ const FAQ = [
   ["Is my video uploaded to your server?", "No. Editing, tracking and export run in your own browser. Only a single still frame is sent to the AI to read the text."],
   ["Which formats work?", "Any common video format — MP4, MOV, WebM, MKV and more. If your browser can't play it directly, it's converted to MP4 on your device when supported. Export is MP4 with your original audio."],
   ["The old text flashes for a moment — what do I do?", "Detect on a frame where the text is sharp, then Save again. Tracking follows text through scrolling, sliding and tab changes; play the whole video and check before exporting."],
-  ["How do I add money or buy a Pass?", "Open Wallet & Pass. For wallet funds choose $5, $10, $20 or a custom amount and pay with OxaPay. For a pass, choose Monthly, 6 Months, Yearly or Lifetime and pay with OxaPay or your wallet balance. Everything activates automatically after payment is confirmed."],
+  ["How do I add money or buy a Pass?", "Open Wallet & Pass. Add funds is at the top for single uploads — choose $1, $2, $5, $10, $20 or a custom amount and pay with OxaPay. Pass plans are below that; pay with OxaPay or your wallet balance. Everything activates automatically after payment is confirmed."],
   ["Does it work on my phone?", "Yes. On a phone you tap the text, bar or curve directly with your finger. Keep the tab open while Save and export run, then tap Download ready video."],
 ];
 
@@ -54,7 +54,11 @@ function Guide() {
         <h2 className="flex items-center gap-2 font-display text-2xl"><HelpCircle className="size-5 text-primary" />Questions</h2>
         {FAQ.map(([q, a]) => <details key={q} className="panel group p-4"><summary className="flex min-h-11 cursor-pointer list-none items-center font-medium marker:hidden">{q}</summary><p className="mt-2 text-sm text-muted-foreground">{a}</p></details>)}
       </div>
-      <div className="mt-12 text-center"><Button asChild size="lg" className="cta-primary"><Link to="/editor">Open the editor <ArrowRight className="size-4" /></Link></Button></div>
+      <div className="support-strip mt-12">
+          <p className="flex items-start gap-3 text-[0.95rem] leading-6 text-muted-foreground"><Headset className="mt-0.5 size-6 shrink-0 text-primary" /><span><strong className="text-foreground">Still stuck, or need an extra device for your pass?</strong><br />Message Support from your account. We reply in your ticket and can raise your pass device limit.</span></p>
+          <Button asChild size="lg" className="cta-primary shrink-0"><Link to="/support"><Headset className="size-4" />Talk to Support</Link></Button>
+        </div>
+        <div className="mt-8 text-center"><Button asChild size="lg" className="cta-primary"><Link to="/editor">Open the editor <ArrowRight className="size-4" /></Link></Button></div>
     </section>
   </main>;
 }

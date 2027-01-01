@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Check, Crosshair, Download, Lock, Percent, Play, Save, ScanText, MousePointerClick, ChartSpline } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Download, Lock, Percent, Play, Save, ScanText, MousePointerClick, ChartSpline, Crosshair, Headset } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/brand-logo";
 
@@ -66,7 +66,7 @@ export function AuthGate() {
           <div className="flex justify-center text-left"><BrandLogo /></div>
           <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#EDE9FE] text-[#6D28D9]"><Lock className="size-6" /></span>
           <h1 className="font-display text-2xl font-bold">Sign in to open the editor</h1>
-          <p className="mx-auto max-w-sm text-sm leading-6 text-muted-foreground">Create a free account with any email — no verification needed. Add funds to your wallet — each video costs $1.</p>
+          <p className="mx-auto max-w-sm text-sm leading-6 text-muted-foreground">Create a free account with any email — no verification needed. Single uploads cost $1 from your wallet on any device, or choose an Unlimited Pass later.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Button asChild className="h-11 rounded-[0.7rem] bg-[#6D28D9] font-bold hover:bg-[#5B21B6]"><Link to="/login" search={{ mode: "signup" }}>Create account</Link></Button>
             <Button asChild variant="outline" className="h-11 rounded-[0.7rem] border-[#DDD6FE] font-bold"><Link to="/login" search={{ mode: "login" }}>Sign in</Link></Button>
@@ -74,8 +74,9 @@ export function AuthGate() {
           <ul className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-[#EAE6F5] pt-5 text-xs font-semibold text-muted-foreground">
             <li className="flex items-center gap-1.5"><Check className="size-3.5 text-[#6D28D9]" />$1 per upload</li>
             <li className="flex items-center gap-1.5"><Check className="size-3.5 text-[#6D28D9]" />Free exports</li>
-            <li className="flex items-center gap-1.5"><Check className="size-3.5 text-[#6D28D9]" />Graph curve bend</li>
+            <li className="flex items-center gap-1.5"><Check className="size-3.5 text-[#6D28D9]" />Unlimited Pass available</li>
           </ul>
+          <p className="text-sm text-muted-foreground">Need help? <Link to="/support" className="inline-flex min-h-11 items-center gap-1.5 font-bold text-primary hover:underline"><Headset className="size-4" />Talk to Support</Link></p>
         </div>
       </section>
     </div>

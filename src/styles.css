@@ -8,7 +8,7 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
-@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/inter";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -31,8 +31,8 @@
  */
 
 @theme inline {
-  --font-sans: "Manrope Variable", system-ui, sans-serif;
-  --font-display: "Manrope Variable", system-ui, sans-serif;
+  --font-sans: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -792,3 +792,109 @@ body{ overflow-x:clip; }
 /* Editor popups + checklist consistency */
 .editor-checklist li{ line-height:1.55; }
 @media (prefers-reduced-motion:reduce){ html{ scroll-behavior:auto; } .feature-card,.step-card{ transition:none; } .feature-card:hover,.step-card:hover{ transform:none; } }
+
+/* ===== 2027-01-02 Emma correction: single first, responsive everywhere,
+   support priority, calmer professional type (Inter) ===== */
+/* Type system: one family, balanced weights, readable sizes */
+body{ font-size:16px; line-height:1.6; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility; }
+h1,h2,h3,h4{ letter-spacing:-.02em; line-height:1.18; text-wrap:balance; }
+.font-extrabold{ font-weight:730; }
+.font-bold{ font-weight:650; }
+.font-semibold{ font-weight:600; }
+.font-medium{ font-weight:500; }
+.section-title{ font-weight:720; line-height:1.14; }
+.eyebrow{ font-weight:700; }
+.price-amount{ font-family:var(--font-display); font-size:2.55rem; line-height:1; font-weight:760; letter-spacing:-.03em; font-variant-numeric:tabular-nums; color:#17152B; }
+.price-amount small{ font-size:.95rem; font-weight:600; letter-spacing:0; color:var(--muted-foreground); }
+input,select,textarea{ font-size:16px; } /* stops iOS zoom on focus */
+img,svg,video{ max-width:100%; }
+p,li,h1,h2,h3{ overflow-wrap:break-word; }
+
+/* Header: 44px targets, support always visible, mobile menu = tidy grid */
+header .h-8{ height:2.75rem; }
+header .h-9.w-9{ height:2.75rem; width:2.75rem; }
+.header-nav-link{ min-height:2.75rem; }
+.header-support{ border-color:#C4B5FD !important; background:#F5F0FF !important; color:#5B21B6 !important; font-weight:700; }
+.header-support:hover{ background:#EDE9FE !important; }
+@media (max-width:1279px){
+  #site-navigation{ display:none; }
+  #site-navigation.nav-open{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+  #site-navigation > a, #site-navigation > button{ width:100%; min-height:2.75rem; justify-content:center; }
+  #site-navigation .nav-landing-links{ grid-column:1 / -1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.35rem; }
+  #site-navigation .nav-landing-links a{ display:flex; align-items:center; justify-content:center; min-height:2.75rem; padding:.4rem .3rem; border-radius:.65rem; background:#FAF9FF; border:1px solid #EAE6F5; text-align:center; }
+}
+@media (max-width:380px){
+  #site-navigation .nav-landing-links{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .brand-name{ font-size:.95rem; }
+}
+
+/* Pricing: single first (wide), then pass cards; support strip below */
+.choice-line{ display:flex; flex-wrap:wrap; justify-content:center; gap:.6rem; margin-top:1.6rem; }
+.choice-line span{ display:inline-flex; align-items:center; gap:.45rem; min-height:2.5rem; padding:.5rem 1rem; border-radius:9999px; border:1px solid #E4DEFB; background:#fff; font-size:.9rem; font-weight:650; color:#3B1470; }
+.choice-line svg{ color:#6D28D9; flex-shrink:0; }
+.price-single{ display:grid; gap:1.4rem; border:1.5px solid #C4B5FD; border-radius:1.15rem; background:#fff; padding:1.6rem; box-shadow:0 24px 48px -36px rgb(76 29 149/.55); text-align:left; }
+@media (min-width:860px){ .price-single{ grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); align-items:center; padding:2rem; } }
+.price-single-badge{ display:inline-flex; align-items:center; gap:.4rem; padding:.32rem .75rem; border-radius:9999px; background:#6D28D9; color:#fff; font-size:.75rem; font-weight:700; letter-spacing:.03em; }
+.price-card{ display:flex; flex-direction:column; border:1px solid #EAE6F5; border-radius:1.15rem; background:#fff; padding:1.5rem; box-shadow:0 18px 40px -34px rgb(76 29 149/.5); text-align:left; }
+.price-card-popular{ border-color:#A78BFA; box-shadow:0 24px 48px -36px rgb(109 40 217/.6); }
+.price-pass-grid{ display:grid; gap:1.1rem; }
+@media (min-width:640px){ .price-pass-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (min-width:1100px){ .price-pass-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); } }
+.support-strip{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:1rem; border:1px solid #DDD6FE; border-radius:1.15rem; background:#F5F0FF; padding:1.25rem 1.4rem; text-align:left; }
+.support-strip p{ min-width:min(100%,16rem); flex:1; }
+
+/* Wallet: balance + top-up first, amount buttons wrap cleanly */
+.amount-row{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.5rem; }
+.amount-row button{ min-height:2.9rem; padding-inline:.25rem; font-variant-numeric:tabular-nums; }
+@media (max-width:420px){ .amount-row{ grid-template-columns:repeat(3,minmax(0,1fr)); } }
+.pass-active-banner{ display:flex; flex-wrap:wrap; align-items:center; gap:.6rem 1rem; border:1px solid #DDD6FE; border-radius:1rem; background:#F5F0FF; padding:.9rem 1.1rem; font-size:.92rem; }
+
+/* Auth: calm, product-like, less gradient noise */
+.login-shell{ background:#FAF9FF; }
+.login-shell::before,.login-glow{ display:none; }
+.login-panel{ background:linear-gradient(160deg,#2E1065 0%,#4C1D95 70%,#5B21B6 100%); border-radius:1.15rem; }
+.login-panel-grid{ opacity:.35; }
+.login-panel::after{ display:none; }
+.login-card{ border-radius:1.15rem; background:#fff; box-shadow:0 24px 54px -40px rgb(76 29 149/.5); ring:0; border:1px solid #EAE6F5; }
+.login-tabs{ border-radius:.8rem !important; padding:.3rem !important; }
+.login-tabs a{ border-radius:.6rem !important; min-height:2.85rem; font-weight:650; }
+.login-input{ border-radius:.75rem !important; min-height:3.1rem; }
+.login-submit{ border-radius:.75rem !important; min-height:3.25rem; font-weight:700; box-shadow:none !important; }
+.login-submit:hover{ transform:none; }
+.auth-choice{ display:grid; gap:.6rem; }
+.auth-choice li{ display:flex; gap:.7rem; align-items:flex-start; padding:.8rem .95rem; border:1px solid rgb(255 255 255/.22); border-radius:.85rem; background:rgb(255 255 255/.07); font-size:.9rem; line-height:1.5; }
+.auth-choice svg{ flex-shrink:0; margin-top:.15rem; }
+
+/* Guide / support / editor small-screen safety */
+.guide-jump-chip{ min-height:2.75rem; }
+@media (max-width:480px){
+  .guide-jump{ justify-content:flex-start; }
+  .guide-jump-chip{ font-size:.78rem; padding:.4rem .65rem; }
+}
+.editor-actions button{ min-height:2.75rem; }
+@media (max-width:640px){
+  .hero-chips{ grid-template-columns:minmax(0,1fr); }
+  .hero-chips .trust-item{ justify-content:flex-start; white-space:normal; }
+  .compare-card{ padding:1.4rem; }
+  .feature-card{ padding:1.3rem; }
+  .final-cta{ padding:2.4rem 1.15rem; }
+  .footer-links a{ min-height:2.75rem; }
+}
+@media (prefers-reduced-motion:reduce){ .price-card,.support-strip{ transition:none; } }
+
+/* Responsive audit fixes: auth-gate mockup + login header + tap targets */
+header a:has(> span), .login-shell header a{ min-height:2.75rem; }
+@media (max-width:640px){
+  .auth-preview .editor-body{ grid-template-columns:minmax(0,1fr); }
+  .auth-preview .editor-side{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.3rem; padding:.55rem .6rem; }
+  .auth-preview .editor-side span{ flex-direction:column; justify-content:center; gap:.25rem; padding:.5rem .2rem; font-size:.64rem; text-align:center; white-space:normal; line-height:1.15; }
+  .auth-preview .editor-side .side-extra,.auth-preview .editor-side .side-note{ display:none; }
+  .auth-preview .ba-insights{ display:none; }
+  .auth-preview .ba-pane{ padding:.6rem; overflow:hidden; }
+  .auth-preview .ba-balance{ font-size:.64rem; padding:.32rem .45rem; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+  .auth-preview .replace-label{ width:auto; }
+}
+@media (max-width:480px){
+  .login-back{ display:none !important; }
+  .login-shell header{ padding-inline:1rem; }
+}

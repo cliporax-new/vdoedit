@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, X, Video, RefreshCcw, ScanText, Percent, Radar, Volume2, Clapperboard, Lock, Check, Play, Pause, Upload, PencilLine, Save, Download, Sparkles, ShieldCheck, Zap, Infinity as InfinityIcon, Headset, Type, BarChart3, Crosshair, AudioLines, Film, Replace, MonitorSmartphone, CircleDollarSign, HelpCircle, MousePointerClick, ChartSpline, Wallet, ShieldCheck as ShieldCheckIcon } from "lucide-react";
+import { ArrowRight, X, Video, RefreshCcw, ScanText, Percent, Radar, Volume2, Clapperboard, Lock, Check, Play, Pause, Upload, PencilLine, Save, Download, Sparkles, ShieldCheck, Zap, Infinity as InfinityIcon, Headset, Type, BarChart3, Crosshair, AudioLines, Film, Replace, MonitorSmartphone, CircleDollarSign, HelpCircle, MousePointerClick, ChartSpline, Wallet, Ticket, ShieldCheck as ShieldCheckIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { SiteHeader } from "@/components/site-header";
@@ -85,7 +85,7 @@ function Landing() {
             <Button asChild variant="outline" size="lg" className="cta-ghost"><a href="#demo"><Play className="size-4" /> Watch Product Demo</a></Button>
           </div>
           <ul className="hero-chips mt-9 text-sm font-semibold">
-            {[{icon:CircleDollarSign,t:"$1 Per Upload or Unlimited Pass"},{icon:MousePointerClick,t:"Tap to Edit"},{icon:ChartSpline,t:"Graph Curve Bend"},{icon:InfinityIcon,t:"Free Exports"}].map(x => <li key={x.t} className="trust-item"><x.icon className="size-4" />{x.t}</li>)}
+            {[{icon:CircleDollarSign,t:"$1 Per Upload · Any Device"},{icon:Ticket,t:"Unlimited Pass Available"},{icon:MousePointerClick,t:"Tap to Edit"},{icon:InfinityIcon,t:"Free Exports"}].map(x => <li key={x.t} className="trust-item"><x.icon className="size-4" />{x.t}</li>)}
           </ul>
         </div>
         <div className="reveal"><HeroEditor /></div>
@@ -190,35 +190,50 @@ function Landing() {
           <h2 className="section-title mt-4">Pay per upload, or go <span className="grad-text">unlimited with a Pass</span></h2>
           <p className="mx-auto mt-4 max-w-2xl text-lg text-muted-foreground">$1 per upload from your wallet works on any device. A Pass gives unlimited uploads on <strong>1 device only</strong> — extra devices can be added by Support.</p>
         </div>
-        <div className="reveal mt-12 grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
-          <article className="flex flex-col rounded-2xl border border-border bg-white p-6 shadow-sm">
-            <h3 className="font-display text-lg font-extrabold">Pay per upload</h3>
-            <p className="mt-2"><span className="price-big" style={{ fontSize: "2.6rem" }}>$1</span><span className="text-sm text-muted-foreground"> / upload</span></p>
-            <ul className="mt-4 grid gap-2 text-sm text-muted-foreground">
-              <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-success" />Top up your wallet ($5, $10, $20 or custom)</li>
-              <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-success" /><span><strong className="text-foreground">Unlimited devices</strong> — log in anywhere</span></li>
-              <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-success" />Free exports &amp; re-exports of each upload</li>
+        <div className="reveal choice-line" aria-label="Choose how to pay">
+          <span><CircleDollarSign className="size-4" />Just one video? Pay $1 for that upload.</span>
+          <span><InfinityIcon className="size-4" />Many videos? Take an Unlimited Pass.</span>
+        </div>
+        <article className="price-single reveal mt-8">
+          <div>
+            <span className="price-single-badge">Start here · Single video</span>
+            <h3 className="mt-4 font-display text-2xl font-bold">Pay per upload</h3>
+            <p className="mt-2"><span className="price-amount">$1<small> / upload</small></span></p>
+            <p className="mt-3 max-w-md leading-7 text-muted-foreground">Top up your wallet with $1, $2, $5, $10, $20 or any custom amount. Each upload uses $1 — exports and re-exports of that video are free.</p>
+          </div>
+          <div>
+            <ul className="grid gap-2.5 text-[0.95rem] text-muted-foreground">
+              <li className="flex gap-2.5"><Check className="mt-0.5 size-5 shrink-0 text-success" /><span><strong className="text-foreground">Unlimited devices</strong> — log in on phone, laptop, anywhere</span></li>
+              <li className="flex gap-2.5"><Check className="mt-0.5 size-5 shrink-0 text-success" />No pass or subscription needed</li>
+              <li className="flex gap-2.5"><Check className="mt-0.5 size-5 shrink-0 text-success" />Tap-edit text, bars &amp; graph curves, Save, free MP4 export</li>
             </ul>
-            <Button asChild size="lg" variant="outline" className="mt-auto pt-0 translate-y-6">{start("Start for $1")}</Button>
-          </article>
+            <Button asChild size="lg" className="cta-primary mt-6 w-full sm:w-auto">{start("Start with a single video — $1")}</Button>
+          </div>
+        </article>
+        <h3 className="reveal mt-12 text-center font-display text-2xl font-bold">Or go unlimited with a <span className="grad-text">Pass</span></h3>
+        <p className="reveal mx-auto mt-2 max-w-2xl text-center text-muted-foreground">Unlimited uploads and edits while the pass is valid, on <strong className="text-foreground">1 device only</strong>. Extra devices can be added by Support.</p>
+        <div className="price-pass-grid reveal mt-8">
           {[
             { name: "Monthly Pass", price: "$15", per: "1 month", popular: false },
             { name: "6 Months Pass", price: "$49", per: "6 months", popular: false },
             { name: "Yearly Pass", price: "$99", per: "1 year", popular: true },
             { name: "Lifetime Pass", price: "$499", per: "lifetime", popular: false },
-          ].map(plan => <article key={plan.name} className={`relative flex flex-col rounded-2xl border bg-white p-6 shadow-sm ${plan.popular ? "border-primary ring-2 ring-primary/20" : "border-border"}`}>
+          ].map(plan => <article key={plan.name} className={`price-card relative ${plan.popular ? "price-card-popular" : ""}`}>
             {plan.popular && <span className="absolute -top-3 left-4 rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-foreground">Most popular</span>}
-            <h3 className="font-display text-lg font-extrabold">{plan.name}</h3>
-            <p className="mt-2"><span className="price-big" style={{ fontSize: "2.6rem" }}>{plan.price}</span><span className="text-sm text-muted-foreground"> / {plan.per}</span></p>
-            <ul className="mt-4 grid gap-2 text-sm text-muted-foreground">
+            <h4 className="font-display text-lg font-bold">{plan.name}</h4>
+            <p className="mt-2"><span className="price-amount">{plan.price}<small> / {plan.per}</small></span></p>
+            <ul className="mt-4 grid gap-2 text-sm leading-6 text-muted-foreground">
               <li className="flex gap-2"><InfinityIcon className="mt-0.5 size-4 shrink-0 text-primary" />Unlimited uploads &amp; edits</li>
               <li className="flex gap-2"><MonitorSmartphone className="mt-0.5 size-4 shrink-0 text-primary" /><span><strong className="text-foreground">1 device only</strong> — extra device via Support</span></li>
               <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-success" />Tap-edit, Save &amp; free MP4 export</li>
             </ul>
-            <Button asChild size="lg" className="cta-primary mt-auto translate-y-6"><Link to="/wallet">Get {plan.name}</Link></Button>
+            <Button asChild size="lg" variant={plan.popular ? "default" : "outline"} className={`mt-6 h-12 w-full ${plan.popular ? "cta-primary" : ""}`}><Link to="/wallet">Get {plan.name}</Link></Button>
           </article>)}
         </div>
-        <p className="reveal mt-10 text-center text-sm text-muted-foreground">A pass is bound to the first device you use it on — logging out and in elsewhere does not move it. Need 2 or 3 devices? <Link to="/support" search={{ topic: "extra_device" }} className="font-semibold text-primary underline">Ask Support</Link> and we can raise your device limit.</p>
+        <div className="support-strip reveal mt-8">
+          <p className="flex items-start gap-3 text-[0.95rem] leading-6 text-muted-foreground"><Headset className="mt-0.5 size-6 shrink-0 text-primary" /><span><strong className="text-foreground">Need help choosing, or an extra device for your pass?</strong><br />Message Support from your account — we reply in your ticket and can raise your device limit to 2, 3 or more. A pass stays on its first device until Support changes it.</span></p>
+          <Button asChild size="lg" className="cta-primary shrink-0"><Link to="/support" search={{ topic: "extra_device" }}><Headset className="size-4" />Talk to Support</Link></Button>
+        </div>
         <div id="faq" className="reveal mx-auto mt-16 max-w-3xl scroll-mt-28">
           <h2 className="flex items-center gap-3 text-2xl font-extrabold"><span className="faq-q"><HelpCircle className="size-5" /></span> Frequently Asked Questions</h2>
           <Accordion type="single" collapsible className="mt-7 space-y-3">
