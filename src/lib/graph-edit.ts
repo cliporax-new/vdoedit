@@ -1,11 +1,13 @@
 /**
- * Graph-curve editing: find the bright curve inside a user-drawn graph box,
- * turn it into draggable control points, erase the recorded curve and redraw
- * the edited one in the original colour/thickness.
+ * Graph-curve editing: grab the recorded bright curve itself and bend it.
+ * No visible points, no new graph — the existing coloured line is reshaped
+ * where the finger pulls it, erased underneath and redrawn in its original
+ * colour/thickness so it still looks like the same line.
  *
- * Points are fractions of the graph box (0..1), so the same edit renders at
- * any video size and the whole box can be tracked through the recording
- * exactly like a text edit — Save follows it, Export draws it.
+ * Internally the curve shape is kept as fractions of the graph box (0..1),
+ * so the same edit renders at any video size and the whole box can be
+ * tracked through the recording exactly like a text edit — Save follows it,
+ * Export draws it. Those shape samples are never shown to the user.
  */
 
 export type GraphPoint = { x: number; y: number };
@@ -49,9 +51,8 @@ export type DetectedGraph = {
 /**
  * Find the curve inside an RGBA crop of the graph box. The dominant saturated
  * colour wins (pink/magenta/purple retention curves), each column contributes
- * its median curve row, and 10 control points are sampled along the result.
- * Returns null when no clear curve is there — the caller then lets the user
- * tap points along the curve by hand instead of leaving them empty-handed.
+ * its median curve row, and the curve shape is sampled along the result.
+ * Returns null when no clear curve is there.
  */
 export function detectGraphCurve(data: Uint8ClampedArray | number[], w: number, h: number): DetectedGraph | null {
   if (w < 40 || h < 30) return null;
@@ -270,34 +271,82 @@ export function drawGraphCurve(
   ctx.restore();
 }
 
-/** Move one point, keeping x between its neighbours so the curve never folds back. */
-export function moveGraphPoint(points: GraphPoint[], index: number, next: GraphPoint): GraphPoint[] {
-  return points.map((p, i) => {
-    if (i !== index) return p;
-    const lo = i > 0 ? (points[i - 1]?.x ?? 0) + 0.01 : 0;
-    const hi = i < points.length - 1 ? (points[i + 1]?.x ?? 1) - 0.01 : 1;
-    return { x: Math.min(Math.max(clamp01(next.x), lo), Math.max(lo, hi)), y: clamp01(next.y) };
+/**
+ * Bend the existing curve: pull it at grabX by dy (box fractions). The pull
+ * is strongest where the finger grabbed and falls off elastically, so the
+ * middle moves with the finger, the neighbourhood follows naturally and the
+ * far ends stay where the recording put them — exactly like grabbing the
+ * line itself, never like editing separate points.
+ */
+export function bendGraphCurve(points: GraphPoint[], grabX: number, dy: number, radius = 0.2): GraphPoint[] {
+  const r = Math.max(0.05, radius);
+  return points.map(p => {
+    const d = (p.x - grabX) / r;
+    const weight = Math.exp(-d * d);
+    return { x: p.x, y: clamp01(p.y + dy * weight) };
   });
 }
 
-/** Insert a point midway after `index` (or at the widest gap when index is null). */
-export function addGraphPoint(points: GraphPoint[], index: number | null): GraphPoint[] {
-  if (points.length >= 24) return points;
-  let at = index ?? 0;
-  if (index === null) {
-    let widest = -1;
-    for (let i = 0; i < points.length - 1; i++) {
-      const gap = (points[i + 1]?.x ?? 0) - (points[i]?.x ?? 0);
-      if (gap > widest) { widest = gap; at = i; }
-    }
+export type GraphBox = { x: number; y: number; w: number; h: number };
+
+function cropRgba(data: Uint8ClampedArray | number[], w: number, h: number, box: GraphBox) {
+  const x0 = Math.max(0, Math.min(w - 2, Math.round(box.x * w)));
+  const y0 = Math.max(0, Math.min(h - 2, Math.round(box.y * h)));
+  const cw = Math.max(2, Math.min(w - x0, Math.round(box.w * w)));
+  const ch = Math.max(2, Math.min(h - y0, Math.round(box.h * h)));
+  const out = new Uint8ClampedArray(cw * ch * 4);
+  for (let y = 0; y < ch; y++) {
+    const src = ((y0 + y) * w + x0) * 4;
+    out.set((data as Uint8ClampedArray).subarray ? (data as Uint8ClampedArray).subarray(src, src + cw * 4) : Array.prototype.slice.call(data, src, src + cw * 4), y * cw * 4);
   }
-  const a = points[at], b = points[at + 1];
-  if (!a) return points;
-  const mid = b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : { x: clamp01(a.x + 0.05), y: a.y };
-  return [...points.slice(0, at + 1), mid, ...points.slice(at + 1)];
+  return { data: out, w: cw, h: ch, box: { x: x0 / w, y: y0 / h, w: cw / w, h: ch / h } };
 }
 
-export function removeGraphPoint(points: GraphPoint[], index: number): GraphPoint[] {
-  if (points.length <= 3) return points;
-  return points.filter((_, i) => i !== index);
+/**
+ * Find the graph curve in a whole frame without asking the user to draw a
+ * box first. `hint` is the axis-label area when Detect text already found
+ * the 100%/50%/0% labels; the search then stays on that graph. The returned
+ * box wraps the labels and the curve so tracking has the whole graph to
+ * follow. Returns null when no clear bright curve is there — only then does
+ * the caller fall back to letting the user drag a box around the graph.
+ */
+export function findGraphCurve(
+  data: Uint8ClampedArray | number[], w: number, h: number, hint?: GraphBox,
+): { box: GraphBox; graph: GraphEditData } | null {
+  const region: GraphBox = hint
+    ? { x: clamp01(hint.x), y: clamp01(hint.y), w: Math.min(1 - clamp01(hint.x), Math.max(0.05, hint.w)), h: Math.min(1 - clamp01(hint.y), Math.max(0.05, hint.h)) }
+    : { x: 0, y: 0, w: 1, h: 1 };
+  const crop = cropRgba(data, w, h, region);
+  const found = detectGraphCurve(crop.data, crop.w, crop.h);
+  if (!found) return null;
+  const framePts = found.points.map(p => ({ x: crop.box.x + p.x * crop.box.w, y: crop.box.y + p.y * crop.box.h }));
+  const first = framePts[0]!, last = framePts[framePts.length - 1]!;
+  const spanX = Math.max(0.05, last.x - first.x);
+  const minY = Math.min(...framePts.map(p => p.y)), maxY = Math.max(...framePts.map(p => p.y));
+  const spanY = Math.max(0.03, maxY - minY);
+  const box: GraphBox = {
+    x: hint ? crop.box.x : Math.max(0, first.x - spanX * 0.22),
+    y: hint ? crop.box.y : Math.max(0, minY - Math.max(0.035, spanY * 0.22)),
+    w: 0, h: 0,
+  };
+  box.w = Math.min(1, last.x + spanX * 0.03) - box.x;
+  box.h = (hint ? crop.box.y + crop.box.h : Math.min(1, maxY + Math.max(0.035, spanY * 0.22))) - box.y;
+  if (box.w < 0.08 || box.h < 0.05) return null;
+  // Re-detect inside the tight graph box so the shape samples sit exactly on
+  // the recorded curve in box fractions; fall back to remapping if needed.
+  const tight = cropRgba(data, w, h, box);
+  const again = detectGraphCurve(tight.data, tight.w, tight.h);
+  if (again) {
+    return { box: tight.box, graph: {
+      points: again.points, originalPoints: again.points.map(p => ({ ...p })),
+      color: again.color, thickness: again.thickness, bg: again.bg,
+    } };
+  }
+  const local = framePts.map(p => ({
+    x: clamp01((p.x - box.x) / box.w), y: clamp01((p.y - box.y) / box.h),
+  }));
+  return { box, graph: {
+    points: local, originalPoints: local.map(p => ({ ...p })),
+    color: found.color, thickness: found.thickness * crop.box.h / box.h, bg: found.bg,
+  } };
 }

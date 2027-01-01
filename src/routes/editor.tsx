@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Upload, ScanText, Download, Loader2, Save, Check, RotateCcw, Film, MonitorPlay, HelpCircle, Wallet, X, MousePointerClick, ChartSpline } from "lucide-react";
 import { detectText } from "@/lib/detect-text.functions";
 import { drawEdits, analyzeBox, detectBar, parsePercent, sortEditsReadingOrder, sortReadingOrder, sanitizeBoxes, dedupeBoxes, type Edit } from "@/lib/text-edit";
-import { detectGraphCurve, isCurvePixel, type GraphPoint } from "@/lib/graph-edit";
+import { curveYAt, detectGraphCurve, findGraphCurve } from "@/lib/graph-edit";
 import { AreaSelector } from "@/components/area-selector";
 import { editSignature, saveEditBatch, trackingSignature } from "@/lib/save-edits";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ import { EditorWorkflow } from "@/components/editor-workflow";
 import { Link } from "@tanstack/react-router";
 import { preparePaidUpload } from "@/lib/paid-upload";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter } from "@/components/ui/alert-dialog";
-import { GraphEditor, GraphTapOverlay } from "@/components/graph-editor";
+import { GraphEditor } from "@/components/graph-editor";
 import { InlineEditPopup, InlineTextOverlay } from "@/components/inline-text-editor";
 import type { InlineTargetKind } from "@/lib/inline-edit";
 
@@ -81,8 +81,7 @@ function Index() {
   const [tapEdit, setTapEdit] = useState(true);
   const [selectedInline, setSelectedInline] = useState<string | null>(null);
   const [selectedKind, setSelectedKind] = useState<InlineTargetKind>("text");
-  const [graphMode, setGraphMode] = useState<"" | "box" | "tap">("");
-  const [graphTap, setGraphTap] = useState<{ box: { x: number; y: number; w: number; h: number }; t: number; points: GraphPoint[] } | null>(null);
+  const [graphMode, setGraphMode] = useState<"" | "box">("");
   const [sourceSize, setSourceSize] = useState({ width: 0, height: 0 });
   const previewRef = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState<"" | "detect" | "export" | "track" | "prepare">("");
@@ -205,7 +204,7 @@ function Index() {
     void wallet.refetch();
     setSrc(url);
     setEdits([]);
-    setGraphTap(null); setGraphMode(""); setSourceSize({ width: 0, height: 0 });
+    setGraphMode(""); setSourceSize({ width: 0, height: 0 });
     setTapEdit(true); setSelectedInline(null); setSelectedKind("text");
     setRendered(null);
     setSavedSignature(editSignature([]));
@@ -336,9 +335,10 @@ function Index() {
     v.currentTime = e.t0;
   };
 
-  // Graph curve edit: drag a box over the graph, the bright curve inside is
-  // found automatically and turned into draggable points. When no clear
-  // curve is found, the user taps along the curve by hand instead.
+  // Graph curve edit: grab the existing coloured curve and bend it. Edit
+  // graph finds the curve in the frame by itself (axis labels help when
+  // Detect text already ran); only when no clear curve is found does the
+  // user drag a box around the graph as a fallback. No points to place.
   const frameCanvas = () => {
     const v = videoRef.current;
     if (!v || !v.videoWidth) return null;
@@ -359,8 +359,47 @@ function Index() {
       bg: graph.bg, fg: graph.color, bold: false, enabled: true, graph,
     };
     setEdits((p) => [...p, edit]);
-    setGraphMode(""); setGraphTap(null); setTapEdit(true);
+    setGraphMode(""); setTapEdit(true);
     setSelectedInline(edit.id); setSelectedKind("graph");
+  };
+
+  /** Axis labels (100% / 50% / 0%) tell us where the graph sits in the frame. */
+  const graphLabelHint = () => {
+    const labels = editsRef.current.filter(e => !e.graph && /^(100|50|0)\s*%$/.test(e.original.trim()));
+    if (labels.length < 2) return undefined;
+    const x = Math.max(0, Math.min(...labels.map(e => e.x)) - 0.01);
+    const y = Math.max(0, Math.min(...labels.map(e => e.y)) - Math.max(...labels.map(e => e.h)));
+    const bottom = Math.min(1, Math.max(...labels.map(e => e.y + e.h)) + Math.max(...labels.map(e => e.h)));
+    return { x, y, w: 1 - x, h: bottom - y };
+  };
+
+  const tryAutoGraph = (click?: { x: number; y: number }) => {
+    const frame = frameCanvas();
+    if (!frame) return false;
+    const { v, ctx } = frame;
+    const img = ctx.getImageData(0, 0, v.videoWidth, v.videoHeight);
+    const found = findGraphCurve(img.data, v.videoWidth, v.videoHeight, graphLabelHint())
+      ?? findGraphCurve(img.data, v.videoWidth, v.videoHeight);
+    if (!found) return false;
+    if (click) {
+      // A direct click only opens the graph when it actually landed on the curve.
+      const localX = (click.x - found.box.x) / Math.max(1e-6, found.box.w);
+      const curveY = curveYAt(found.graph.points, Math.min(1, Math.max(0, localX)));
+      if (localX < -0.02 || localX > 1.02 || curveY === null
+        || Math.abs(click.y - (found.box.y + curveY * found.box.h)) > 0.045) return false;
+    }
+    setErr("");
+    addGraphEdit(found.box, v.currentTime, found.graph);
+    return true;
+  };
+
+  const startGraphEdit = () => {
+    videoRef.current?.pause();
+    setSelectedInline(null);
+    if (graphMode) { setGraphMode(""); return; }
+    if (tryAutoGraph()) return;
+    setGraphMode("box");
+    setErr("The graph curve was not found automatically. Drag a box around the whole graph.");
   };
 
   const onGraphBox = (box: { x: number; y: number; w: number; h: number }) => {
@@ -372,49 +411,15 @@ function Index() {
     const w = Math.max(2, Math.round(box.w * v.videoWidth)), h = Math.max(2, Math.round(box.h * v.videoHeight));
     const crop = ctx.getImageData(x, y, Math.min(w, v.videoWidth - x), Math.min(h, v.videoHeight - y));
     const found = detectGraphCurve(crop.data, crop.width, crop.height);
-    setErr("");
     if (found) {
+      setErr("");
       addGraphEdit(box, t, {
         points: found.points, originalPoints: found.points.map(p => ({ ...p })),
         color: found.color, thickness: found.thickness, bg: found.bg,
       });
       return;
     }
-    // No clear bright curve: tap along it by hand, left to right.
-    setGraphTap({ box, t, points: [] });
-    setGraphMode("tap");
-    setErr("The curve was not found automatically. Tap along the curve from left to right, then press Use these points.");
-  };
-
-  const finishGraphTap = () => {
-    const tap = graphTap;
-    const frame = frameCanvas();
-    if (!tap || !frame || tap.points.length < 3) return;
-    const { v, ctx } = frame;
-    const sorted = [...tap.points].sort((a, z) => a.x - z.x);
-    // Sample the curve colour and background from the tapped frame.
-    let r = 0, g = 0, b = 0, n = 0;
-    for (const p of sorted) {
-      const px = Math.round(p.x * v.videoWidth), py = Math.round(p.y * v.videoHeight);
-      const region = ctx.getImageData(Math.max(0, px - 3), Math.max(0, py - 3), 7, 7).data;
-      for (let i = 0; i < region.length; i += 4) {
-        const rr = region[i] ?? 0, gg = region[i + 1] ?? 0, bb = region[i + 2] ?? 0;
-        if (isCurvePixel(rr, gg, bb)) { r += rr; g += gg; b += bb; n++; }
-      }
-    }
-    const hexOf = (c: number[]) => "#" + c.map(vv => Math.round(vv).toString(16).padStart(2, "0")).join("");
-    const color = n ? hexOf([r / n, g / n, b / n]) : "#ec4899";
-    const corner = ctx.getImageData(Math.round(tap.box.x * v.videoWidth), Math.round(tap.box.y * v.videoHeight), 1, 1).data;
-    const bg = hexOf([corner[0] ?? 0, corner[1] ?? 0, corner[2] ?? 0]);
-    const local = sorted.map(p => ({
-      x: Math.min(1, Math.max(0, (p.x - tap.box.x) / tap.box.w)),
-      y: Math.min(1, Math.max(0, (p.y - tap.box.y) / tap.box.h)),
-    }));
-    setErr("");
-    addGraphEdit(tap.box, tap.t, {
-      points: local, originalPoints: local.map(p => ({ ...p })),
-      color, thickness: 0.014, bg,
-    });
+    setErr("The curve was not found in that box. Drag a box tightly around the whole graph curve.");
   };
 
   const runSave = async () => {
@@ -512,7 +517,7 @@ function Index() {
                 {busy === "detect" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanText className="h-4 w-4" />}
                 Detect text
               </Button>
-              <Button onClick={() => { videoRef.current?.pause(); setSelectedInline(null); setGraphTap(null); setGraphMode(graphMode ? "" : "box"); }} disabled={!!busy} variant={graphMode ? "default" : "secondary"} aria-pressed={!!graphMode} className="editor-tool-btn h-11">
+              <Button onClick={startGraphEdit} disabled={!!busy} variant={graphMode ? "default" : "secondary"} aria-pressed={!!graphMode} className="editor-tool-btn h-11">
                 {graphMode ? <X className="h-4 w-4" /> : <ChartSpline className="h-4 w-4" />}
                 {graphMode ? "Cancel graph" : "Edit graph"}
               </Button>
@@ -543,24 +548,18 @@ function Index() {
           <div className="mx-auto w-full max-w-[1150px] p-4 sm:p-6">
           <section ref={previewRef} className="min-w-0" aria-label="Video preview">
             <p className="mb-3 flex min-w-0 items-center gap-2 text-sm text-muted-foreground" title={fileRef.current?.name}><MonitorPlay className="size-4 shrink-0 text-primary" /><span className="truncate">{fileRef.current?.name}</span></p>
-             {edits.length > 0 && <div className="mb-3 flex flex-wrap items-center gap-2">
-               <Button variant={tapEdit ? "default" : "outline"} size="sm" disabled={!!busy} aria-pressed={tapEdit} onClick={() => { videoRef.current?.pause(); setGraphMode(""); setGraphTap(null); setTapEdit(!tapEdit); if (tapEdit) setSelectedInline(null); }}><MousePointerClick />Tap to edit: {tapEdit ? "On" : "Off"}</Button>
-               <span className="min-w-0 text-xs leading-5 text-muted-foreground">{tapEdit ? "Click any text, bar or graph curve on the video to edit it right there. Outlines hide while the video plays." : "Outlines hidden — play and seek normally, or turn Tap to edit on."}</span>
+             {<div className="mb-3 flex flex-wrap items-center gap-2">
+               <Button variant={tapEdit ? "default" : "outline"} size="sm" disabled={!!busy} aria-pressed={tapEdit} onClick={() => { videoRef.current?.pause(); setGraphMode(""); setTapEdit(!tapEdit); if (tapEdit) setSelectedInline(null); }}><MousePointerClick />Tap to edit: {tapEdit ? "On" : "Off"}</Button>
+               <span className="min-w-0 text-xs leading-5 text-muted-foreground">{tapEdit ? "Click any text or bar on the video to edit it right there, or grab a graph curve and drag it up or down. Outlines hide while the video plays." : "Outlines hidden — play and seek normally, or turn Tap to edit on."}</span>
              </div>}
-             {graphMode === "box" && <p className="mb-3 border-l-2 border-primary bg-secondary/50 px-3 py-2 text-sm leading-6">Pause where the graph is visible, then drag a box around the whole graph on the video. The curve inside becomes draggable points — drag them up or down, then Save; the edited curve follows the whole video.</p>}
-             {graphMode === "tap" && graphTap && <div className="mb-3 flex flex-wrap items-center gap-2 border-l-2 border-primary bg-secondary/50 px-3 py-2 text-sm leading-6">
-               <span>Tap along the curve from left to right ({graphTap.points.length} points).</span>
-               <Button size="sm" disabled={graphTap.points.length < 3} onClick={finishGraphTap}>Use these points</Button>
-               <Button size="sm" variant="ghost" onClick={() => { setGraphMode(""); setGraphTap(null); setErr(""); }}>Cancel</Button>
-             </div>}
+             {graphMode === "box" && <p className="mb-3 border-l-2 border-primary bg-secondary/50 px-3 py-2 text-sm leading-6">Drag a box around the whole graph on the video. Then grab the curve itself and drag it up or down, and Save — the bent curve follows the whole video.</p>}
              <div className="panel editor-viewer overflow-hidden">
                <div className="panel-head editor-viewer-head"><span className="flex items-center gap-2"><span className="live-dot" />Viewer</span><span>{videoInfo}</span></div>
                <div className="relative bg-background">
                  <video ref={videoRef} src={src} controls={false} playsInline className="block max-h-[58svh] w-full object-contain lg:max-h-[78vh]" onLoadedMetadata={(ev) => { const v = ev.currentTarget; setSourceSize({ width: v.videoWidth, height: v.videoHeight }); setVideoInfo(`${v.videoWidth} × ${v.videoHeight} · ${fmt(v.duration)}`); }} />
                  <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
                   {graphMode === "box" && !busy && <AreaSelector videoRef={videoRef} onSelect={onGraphBox} />}
-                  {graphMode === "tap" && graphTap && !busy && <GraphTapOverlay videoRef={videoRef} box={graphTap.box} points={graphTap.points} onTap={(point) => setGraphTap({ ...graphTap, points: [...graphTap.points, point] })} />}
-                  {tapEdit && !graphMode && !busy && edits.length > 0 && <InlineTextOverlay videoRef={videoRef} edits={edits} selectedId={selectedInline} selectedKind={selectedKind} onSelect={selectInline} onBarChange={(id, barAdjustments) => update(id, { barAdjustments, enabled: true, barOn: true })} />}
+                  {tapEdit && !graphMode && !busy && <InlineTextOverlay videoRef={videoRef} edits={edits} selectedId={selectedInline} selectedKind={selectedKind} onSelect={selectInline} onBarChange={(id, barAdjustments) => update(id, { barAdjustments, enabled: true, barOn: true })} onCurveClick={(x, y) => { if (!tryAutoGraph({ x, y })) selectInline(null, "text"); }} />}
                   {inlineEdit && !inlineEdit.graph && tapEdit && !graphMode && !busy && <InlineEditPopup key={`${inlineEdit.id}-${selectedKind}`} edit={inlineEdit} focus={selectedKind}
                     status={!inlineEdit.enabled ? "Original kept" : saving ? "Scanning…" : dirty ? "Preview live · Save" : "Saved ✓"}
                     sourceWidth={sourceSize.width} sourceHeight={sourceSize.height} videoRef={videoRef}
@@ -580,7 +579,7 @@ function Index() {
             </div>
             <div className="editor-checklist mt-5 text-sm leading-6">
               <h2 className="flex items-center gap-2 font-bold"><HelpCircle className="size-4 text-primary" />Your editing checklist</h2>
-              <ol className="mt-2 list-decimal space-y-2 pl-5 text-muted-foreground"><li>Pause on clear text and click <strong className="text-foreground">Detect text</strong>.</li><li>Click a text <strong className="text-foreground">on the video</strong> and type the new text right there. Click the next text and repeat — edit everything, then Save once.</li><li>For a percentage, the bar becomes exactly that long. Click the <strong className="text-foreground">bar itself</strong> for blur, dark, thickness and left/right options.</li><li>For a <strong className="text-foreground">graph curve</strong>, click <strong className="text-foreground">Edit graph</strong>, drag a box around the graph, then drag the curve points up or down. Save once and the edited curve follows the whole video.</li><li>Need changes on another screen? Move the video there and click <strong className="text-foreground">Detect text</strong> again — no need to save first.</li><li>Click <strong className="text-foreground">Save</strong> once for all screens, then play and check the whole recording.</li><li><strong className="text-foreground">Export video · Free</strong>, then download your MP4.</li></ol>
+              <ol className="mt-2 list-decimal space-y-2 pl-5 text-muted-foreground"><li>Pause on clear text and click <strong className="text-foreground">Detect text</strong>.</li><li>Click a text <strong className="text-foreground">on the video</strong> and type the new text right there. Click the next text and repeat — edit everything, then Save once.</li><li>For a percentage, the bar becomes exactly that long. Click the <strong className="text-foreground">bar itself</strong> for blur, dark, thickness and left/right options.</li><li>For a <strong className="text-foreground">graph curve</strong>, click <strong className="text-foreground">Edit graph</strong> (or click the curve itself), then grab the curve and drag it up or down right where you want it. Save once and the bent curve follows the whole video.</li><li>Need changes on another screen? Move the video there and click <strong className="text-foreground">Detect text</strong> again — no need to save first.</li><li>Click <strong className="text-foreground">Save</strong> once for all screens, then play and check the whole recording.</li><li><strong className="text-foreground">Export video · Free</strong>, then download your MP4.</li></ol>
             </div>
           </section>
 

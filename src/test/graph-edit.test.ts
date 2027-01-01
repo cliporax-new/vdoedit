@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import {
-  addGraphPoint, curveYAt, detectGraphCurve, eraseGraphCurve, moveGraphPoint,
-  removeGraphPoint, type GraphEditData,
+  bendGraphCurve, curveYAt, detectGraphCurve, eraseGraphCurve, findGraphCurve,
+  type GraphEditData,
 } from "../lib/graph-edit";
 import { drawEdits, type Edit } from "../lib/text-edit";
 import { ensureAnchoredTrack, saveEditBatch } from "../lib/save-edits";
@@ -61,7 +61,7 @@ describe("Graph curve detection", () => {
     expect(found!.thickness * h).toBeLessThanOrEqual(9);
   });
 
-  it("returns null on a frame with no coloured curve (manual tap fallback)", () => {
+  it("returns null on a frame with no coloured curve (box fallback then)", () => {
     const { data, w, h } = graphFrame();
     const grey = new Uint8ClampedArray(data);
     for (let i = 0; i < w * h; i++) { const v = grey[i * 4] ?? 0; grey[i * 4 + 1] = v; grey[i * 4 + 2] = v; }
@@ -69,18 +69,41 @@ describe("Graph curve detection", () => {
   });
 });
 
-describe("Graph curve editing", () => {
-  it("dragging a point up moves the smooth curve there and keeps x ordered", () => {
+describe("Graph curve bending (grab the existing line, no points)", () => {
+  it("pulling the middle up lifts the middle and leaves the far ends in place", () => {
     const graph = graphData();
-    const before = curveYAt(graph.points, graph.points[5]!.x)!;
-    const moved = moveGraphPoint(graph.points, 5, { x: graph.points[5]!.x, y: 0.1 });
-    expect(moved[5]!.y).toBeCloseTo(0.1);
-    expect(curveYAt(moved, moved[5]!.x)!).toBeLessThan(before - 0.2);
-    // A point can never fold past its neighbours.
-    const folded = moveGraphPoint(graph.points, 5, { x: 0.99, y: 0.5 });
-    expect(folded[5]!.x).toBeLessThan(graph.points[6]!.x);
-    expect(addGraphPoint(graph.points, 4)).toHaveLength(11);
-    expect(removeGraphPoint(graph.points, 4)).toHaveLength(9);
+    const midX = graph.points[5]!.x;
+    const beforeMid = curveYAt(graph.points, midX)!;
+    const beforeLeft = curveYAt(graph.points, graph.points[0]!.x)!;
+    const beforeRight = curveYAt(graph.points, graph.points[9]!.x)!;
+    const bent = bendGraphCurve(graph.points, midX, -0.3);
+    // Grabbed spot follows the finger almost fully...
+    expect(curveYAt(bent, midX)!).toBeLessThan(beforeMid - 0.24);
+    // ...neighbours follow elastically, far ends stay on the recording.
+    expect(Math.abs(curveYAt(bent, graph.points[0]!.x)! - beforeLeft)).toBeLessThan(0.02);
+    expect(Math.abs(curveYAt(bent, graph.points[9]!.x)! - beforeRight)).toBeLessThan(0.02);
+    // Bending again from another spot keeps the first bend.
+    const bent2 = bendGraphCurve(bent, graph.points[8]!.x, -0.2);
+    expect(curveYAt(bent2, midX)!).toBeLessThan(beforeMid - 0.2);
+    expect(curveYAt(bent2, graph.points[8]!.x)!).toBeLessThan(curveYAt(bent, graph.points[8]!.x)! - 0.12);
+    // x never moves, so the curve can never fold back on itself.
+    expect(bent.map(p => p.x)).toEqual(graph.points.map(p => p.x));
+  });
+
+  it("finds the graph in a whole frame by itself, labels included in the box", () => {
+    const { data, w, h, curveY } = graphFrame();
+    const found = findGraphCurve(data, w, h);
+    expect(found).not.toBeNull();
+    // Box wraps the axis labels on the left and the curve on the right.
+    expect(found!.box.x).toBeLessThan(0.12);
+    expect(found!.box.x + found!.box.w).toBeGreaterThan(0.9);
+    const mid = found!.graph.points[5]!;
+    const frameY = found!.box.y + mid.y * found!.box.h;
+    expect(Math.abs(frameY - curveY((found!.box.x + mid.x * found!.box.w) * (w - 1)) / (h - 1))).toBeLessThan(0.04);
+    // With an axis-label hint the same graph is found too.
+    const hinted = findGraphCurve(data, w, h, { x: 0.01, y: 0.05, w: 0.99, h: 0.85 });
+    expect(hinted).not.toBeNull();
+    expect(hinted!.box.x).toBeCloseTo(0.01, 2);
   });
 
   it("erases the recorded curve with no pink ghost left behind", () => {
@@ -101,7 +124,7 @@ describe("Graph curve editing", () => {
 
   it("drawEdits draws the edited curve in preview/save/export path", () => {
     const graph = graphData();
-    graph.points = moveGraphPoint(graph.points, 5, { x: graph.points[5]!.x, y: 0.08 });
+    graph.points = bendGraphCurve(graph.points, graph.points[5]!.x, -0.35);
     const edit: Edit = {
       id: "graph", original: "Graph curve", replacement: "",
       x: 0.05, y: 0.1, w: 0.9, h: 0.7, start: 0, end: 30, t0: 5,
@@ -181,6 +204,17 @@ describe("Picture feature removed, graph feature present", () => {
     expect(editor).not.toContain("Choose picture");
     const guide = readFileSync("src/lib/guide-steps.ts", "utf8");
     expect(guide).toContain("graph curve");
+    expect(guide).toContain("Grab the curve and drag it up or down");
     expect(guide.toLowerCase()).not.toContain("picture");
+    // No visible points system anywhere: no add/remove/manual tap points.
+    const graphEditor = readFileSync("src/components/graph-editor.tsx", "utf8");
+    for (const src of [editor, guide, graphEditor]) {
+      expect(src).not.toContain("Add point");
+      expect(src).not.toContain("Remove point");
+      expect(src).not.toContain("Tap along");
+      expect(src).not.toContain("draggable points");
+    }
+    expect(graphEditor).toContain("graph-bend-overlay");
+    expect(graphEditor).not.toContain("graph-point");
   });
 });

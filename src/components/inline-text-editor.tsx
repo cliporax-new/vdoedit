@@ -21,13 +21,15 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart
  */
 type BarGesture = { id: string; settings: BarAdjustments; points: Point[]; edge: "top" | "bottom" | null; baseHeight: number; moved: boolean };
 
-export function InlineTextOverlay({ videoRef, edits, selectedId, selectedKind, onSelect, onBarChange }: {
+export function InlineTextOverlay({ videoRef, edits, selectedId, selectedKind, onSelect, onBarChange, onCurveClick }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   edits: Edit[];
   selectedId: string | null;
   selectedKind: InlineTargetKind;
   onSelect: (id: string | null, kind: InlineTargetKind) => void;
   onBarChange: (id: string, value: BarAdjustments) => void;
+  /** Click landed on no text/bar/graph edit yet — the editor checks whether it hit a graph curve. */
+  onCurveClick?: (x: number, y: number) => void;
 }) {
   const [frame, setFrame] = useState({ time: 0, width: 0, height: 0, playing: false });
   const [hover, setHover] = useState<{ id: string; kind: InlineTargetKind } | null>(null);
@@ -47,7 +49,6 @@ export function InlineTextOverlay({ videoRef, edits, selectedId, selectedKind, o
   const boxes = inlineBoxes(edits, frame.time);
   const bars = inlineBarBoxes(edits, frame.time, frame.width, frame.height);
   const graphs = inlineGraphBoxes(edits, frame.time);
-  if (!boxes.length && !bars.length && !graphs.length) return null;
   const W = frame.width, H = frame.height;
   const toPoint = (e: PointerEvent<SVGSVGElement>): Point | null => {
     const matrix = e.currentTarget.getScreenCTM();
@@ -87,7 +88,7 @@ export function InlineTextOverlay({ videoRef, edits, selectedId, selectedKind, o
       return;
     }
     const hit = hitAt(e);
-    if (!hit) { onSelect(null, "text"); return; }
+    if (!hit) { if (onCurveClick) onCurveClick(p.x / W, p.y / H); else onSelect(null, "text"); return; }
     onSelect(hit.edit.id, hit.kind);
     if (hit.kind !== "bar") return;
     const target = e.target instanceof Element ? e.target.getAttribute("data-edge") : null;
