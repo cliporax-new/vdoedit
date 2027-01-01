@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { topupSchema } from "./oxapay";
+import { passPlanSchema } from "./pass";
 
 export const paymentAvailability = createServerFn({ method: "GET" }).handler(async () => {
   const { paymentsReady } = await import("./oxapay.server");
@@ -25,4 +26,11 @@ export const startTopup = createServerFn({ method: "POST" })
     if (!response.ok) throw new Error("The payment could not be started. Please try again later.");
     const { z } = await import("zod");
     return z.object({ url: z.string().url(), orderId: z.string().uuid() }).parse(await response.json());
+  });
+export const startPass = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => passPlanSchema.parse((input as { plan?: unknown })?.plan ?? input))
+  .handler(async ({ context, data: plan }) => {
+    const { createPassInvoice } = await import("./oxapay.server");
+    return createPassInvoice(context.userId, plan);
   });

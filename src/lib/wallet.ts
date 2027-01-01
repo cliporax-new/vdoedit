@@ -33,9 +33,16 @@ export function useTransactions(userId: string | undefined) {
   });
 }
 
-/** Charges $1 for this upload; repeated calls with the same ref are free. */
-export async function chargeVideo(ref: string) {
-  const { data, error } = await supabase.rpc("charge_video", { _ref: ref });
-  if (error) throw new Error(error.message.includes("INSUFFICIENT_BALANCE") ? "Your wallet needs at least $1.00 to upload this video. Add funds in Wallet." : "The upload payment could not be confirmed. Retry this same recording; it will not be charged twice.");
+/** Charges $1 for this upload (or $0 with an active pass on this device);
+ * repeated calls with the same ref are free. */
+export async function chargeVideo(ref: string, opts?: { deviceId?: string; useWallet?: boolean }) {
+  const { getDeviceId } = await import("@/lib/pass");
+  const { data, error } = await supabase.rpc("charge_video", {
+    _ref: ref, _device_id: opts?.deviceId ?? getDeviceId(), _use_wallet: opts?.useWallet ?? false,
+  });
+  if (error) throw new Error(error.message.includes("DEVICE_BLOCKED")
+    ? "Your pass is active on another device. A pass works on 1 device only — request an extra device from Support, or pay $1 from your wallet on this device."
+    : error.message.includes("INSUFFICIENT_BALANCE") ? "Your wallet needs at least $1.00 to upload this video. Add funds in Wallet, or buy a pass for unlimited uploads."
+    : "The upload payment could not be confirmed. Retry this same recording; it will not be charged twice.");
   return data as number;
 }

@@ -1,6 +1,6 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
-import { Wallet, LogOut, Menu, X, ArrowRight, ChevronDown, Home, Clapperboard, BookOpen, ShieldCheck } from "lucide-react";
+import { Wallet, LogOut, Menu, X, ArrowRight, ChevronDown, Home, Clapperboard, BookOpen, ShieldCheck, Headset } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/brand-logo";
 import { useSession } from "@/hooks/use-session";
@@ -23,7 +23,7 @@ export function SiteHeader() {
   return <header className="sticky top-0 z-40 border-b border-[#E7E0FA] bg-white/90 backdrop-blur-md">
     <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:px-6 lg:flex lg:py-3.5">
       <Link to="/" className="min-w-0"><BrandLogo /></Link>
-      {landing && <nav aria-label="Explore" className="mx-auto hidden items-center gap-1 text-sm font-semibold lg:flex"><a href="#features" className="header-nav-link">Features</a><a href="#workflow" className="header-nav-link">How It Works</a><a href="#demo" className="header-nav-link">Examples</a><a href="#pricing" className="header-nav-link">Pricing <span className="ml-1.5 rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground">$1 / upload</span></a><a href="#faq" className="header-nav-link">FAQ</a></nav>}
+      {landing && <nav aria-label="Explore" className="mx-auto hidden items-center gap-1 text-sm font-semibold lg:flex"><a href="#features" className="header-nav-link">Features</a><a href="#workflow" className="header-nav-link">How It Works</a><a href="#demo" className="header-nav-link">Examples</a><a href="#pricing" className="header-nav-link">Pricing <span className="ml-1.5 rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground">$1 or Pass</span></a><a href="#faq" className="header-nav-link">FAQ</a></nav>}
       <Button variant="outline" size="sm" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-controls="site-navigation" aria-expanded={menuOpen} className="header-btn ml-auto lg:hidden" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X className="size-4" /> : <Menu className="size-4" />}Menu</Button>
       <nav id="site-navigation" aria-label="Main navigation" className={`col-span-2 w-full flex-wrap items-center gap-2 border-t border-border pt-3 lg:ml-auto lg:flex lg:w-auto lg:shrink-0 lg:border-0 lg:pt-0 ${menuOpen ? "flex" : "hidden"}`}>
         {landing && menuOpen && <div className="mb-2 flex w-full flex-wrap gap-5 py-2 text-sm font-semibold lg:hidden"><a href="#features" onClick={() => setMenuOpen(false)}>Features</a><a href="#workflow" onClick={() => setMenuOpen(false)}>How It Works</a><a href="#demo" onClick={() => setMenuOpen(false)}>Examples</a><a href="#pricing" onClick={() => setMenuOpen(false)}>Pricing</a><a href="#faq" onClick={() => setMenuOpen(false)}>FAQ</a></div>}
@@ -32,7 +32,8 @@ export function SiteHeader() {
         {session ? <>
           <Button asChild variant={pathname === "/editor" ? "secondary" : "ghost"} size="sm"><Link to="/editor" aria-current={pathname === "/editor" ? "page" : undefined} onClick={() => setMenuOpen(false)}><Clapperboard className="size-4" />Editor</Link></Button>
           {admin.data === true && <Button asChild variant={pathname === "/admin" ? "secondary" : "ghost"} size="sm"><Link to="/admin" aria-current={pathname === "/admin" ? "page" : undefined} onClick={() => setMenuOpen(false)}><ShieldCheck className="size-4" />Admin</Link></Button>}
-          <Button asChild variant={pathname === "/wallet" ? "secondary" : "outline"} size="sm"><Link to="/wallet" aria-current={pathname === "/wallet" ? "page" : undefined} onClick={() => setMenuOpen(false)}><Wallet className="size-3.5" /><span>Wallet</span><span className="hidden sm:inline">{wallet.isError ? "—" : wallet.data == null ? "…" : formatUsd(wallet.data)}</span></Link></Button>
+          <Button asChild variant={pathname === "/wallet" ? "secondary" : "outline"} size="sm"><Link to="/wallet" aria-current={pathname === "/wallet" ? "page" : undefined} onClick={() => setMenuOpen(false)}><Wallet className="size-3.5" /><span>Wallet &amp; Pass</span><span className="hidden sm:inline">{wallet.isError ? "—" : wallet.data == null ? "…" : formatUsd(wallet.data)}</span></Link></Button>
+          <Button asChild variant={pathname === "/support" ? "secondary" : "ghost"} size="sm"><Link to="/support" aria-current={pathname === "/support" ? "page" : undefined} onClick={() => setMenuOpen(false)}><Headset className="size-4" />Support</Link></Button>
           {landing && <Button asChild size="sm" className="header-cta"><Link to="/editor" onClick={() => setMenuOpen(false)}>Start Editing</Link></Button>}
           <Button size="icon" variant="ghost" aria-label="Sign out" disabled={signingOut} onClick={async () => {
             setSigningOut(true); setAuthError("");

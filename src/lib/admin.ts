@@ -15,6 +15,8 @@ export function manualCreditCents(value: string): number | null {
 export const adminUserSchema = z.object({
   id: z.string().uuid(), email: z.string().nullable(), created_at: z.string(),
   last_sign_in_at: z.string().nullable(), balance_cents: z.number().int(),
+  pass_plan: z.string().nullable().optional(), pass_expires_at: z.string().nullable().optional(),
+  pass_active: z.boolean().optional(), device_limit: z.number().optional(), device_count: z.number().optional(),
 });
 export type AdminUser = z.infer<typeof adminUserSchema>;
 export const adminUsersSchema = z.object({ users: z.array(adminUserSchema), total: z.number() });

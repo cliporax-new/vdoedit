@@ -59,10 +59,23 @@ async function providerRequest(path: string, body?: object) {
   return result.data;
 }
 
-export async function createInvoice(userId: string, amountCents: number) {
+const PASS_PRICES: Record<string, number> = { monthly: 1500, six_month: 4900, yearly: 9900, lifetime: 49900 };
+
+export async function createPassInvoice(userId: string, planId: string) {
+  // Price is decided on the server from the plan id — never from the client.
+  const amountCents = PASS_PRICES[planId];
+  if (!amountCents) throw new Error("Invalid pass plan.");
   if (!localPaymentsReady()) throw new Error("OxaPay is not activated yet.");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data: order, error } = await supabaseAdmin.from("wallet_payments").insert({ user_id: userId, amount_cents: amountCents }).select("id").single();
+  const { data: existing } = await supabaseAdmin.from("user_passes").select("plan_id,expires_at").eq("user_id", userId).maybeSingle();
+  if (existing?.plan_id === "lifetime" && !existing.expires_at) throw new Error("You already have a Lifetime Pass — no need to buy another pass.");
+  return createInvoice(userId, amountCents, { kind: "pass", planId });
+}
+
+export async function createInvoice(userId: string, amountCents: number, opts?: { kind?: string; planId?: string }) {
+  if (!localPaymentsReady()) throw new Error("OxaPay is not activated yet.");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: order, error } = await supabaseAdmin.from("wallet_payments").insert({ user_id: userId, amount_cents: amountCents, kind: opts?.kind ?? "topup", plan_id: opts?.planId ?? null }).select("id").single();
   if (error || !order) {
     console.error("[payment] Order creation failed", { code: error?.code ?? "missing_order" });
     throw new Error("The payment could not be started.");
@@ -73,7 +86,7 @@ export async function createInvoice(userId: string, amountCents: number) {
       amount: amountCents / 100, currency: "USD", lifetime: 60,
       under_paid_coverage: 0, fee_paid_by_payer: 1, sandbox: false,
       callback_url: CALLBACK_URL, return_url: `${RETURN_URL}&order=${order.id}`,
-      order_id: order.id, description: "Screen Recorder AI wallet top-up",
+      order_id: order.id, description: opts?.kind === "pass" ? `Screen Recorder AI ${opts.planId} pass` : "Screen Recorder AI wallet top-up",
     }));
     stage = "checkout_url";
     const url = safePaymentUrl(invoice.payment_url);

@@ -95,7 +95,7 @@ function LoginPage() {
           <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-xs font-bold text-white/85">
             <span className="inline-flex items-center gap-1.5"><Zap className="size-3.5" />$1 per upload</span>
             <span className="inline-flex items-center gap-1.5"><Check className="size-3.5" />Free exports</span>
-            <span className="inline-flex items-center gap-1.5"><ShieldCheck className="size-3.5" />No subscription</span>
+            <span className="inline-flex items-center gap-1.5"><ShieldCheck className="size-3.5" />Pass from $15/month</span>
           </div>
         </div>
       </section>
@@ -112,7 +112,7 @@ function LoginPage() {
         </form>
         <div className="mt-7 flex items-center gap-3 text-xs font-semibold text-muted-foreground" aria-hidden="true"><span className="h-px flex-1 bg-[#E7E0FA]" />secure workspace<span className="h-px flex-1 bg-[#E7E0FA]" /></div>
         <p className="mt-5 text-center text-sm text-muted-foreground">{signup ? "Already have an account? " : "New to Screen Recorder AI? "}<Link to="/login" search={{ mode: signup ? "login" : "signup" }} className="font-bold text-primary hover:underline">{signup ? "Sign in" : "Create an account"}</Link></p>
-        <p className="mt-7 flex items-center justify-center gap-2 border-t border-[#EFE9FD] pt-5 text-xs font-semibold text-muted-foreground"><ShieldCheck className="size-4 text-primary" />No subscription. Your video stays on your device.</p>
+        <p className="mt-7 flex items-center justify-center gap-2 border-t border-[#EFE9FD] pt-5 text-xs font-semibold text-muted-foreground"><ShieldCheck className="size-4 text-primary" />$1 per upload, or unlimited with a Pass. Your video stays on your device.</p>
       </section>
     </div>
   </main>;

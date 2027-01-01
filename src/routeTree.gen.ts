@@ -15,6 +15,7 @@ import { Route as EditorRouteImport } from './routes/editor'
 import { Route as GuideRouteImport } from './routes/guide'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OperatorRouteImport } from './routes/operator'
+import { Route as SupportRouteImport } from './routes/support'
 import { Route as TelegramRouteImport } from './routes/telegram'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
@@ -51,6 +52,11 @@ const LoginRoute = LoginRouteImport.update({
 const OperatorRoute = OperatorRouteImport.update({
   id: '/operator',
   path: '/operator',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SupportRoute = SupportRouteImport.update({
+  id: '/support',
+  path: '/support',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TelegramRoute = TelegramRouteImport.update({
@@ -101,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/guide': typeof GuideRoute
   '/login': typeof LoginRoute
   '/operator': typeof OperatorRoute
+  '/support': typeof SupportRoute
   '/telegram': typeof TelegramRoute
   '/wallet': typeof WalletRoute
   '/admin': typeof AuthenticatedAdminRoute
@@ -116,6 +123,7 @@ export interface FileRoutesByTo {
   '/guide': typeof GuideRoute
   '/login': typeof LoginRoute
   '/operator': typeof OperatorRoute
+  '/support': typeof SupportRoute
   '/telegram': typeof TelegramRoute
   '/wallet': typeof WalletRoute
   '/admin': typeof AuthenticatedAdminRoute
@@ -133,6 +141,7 @@ export interface FileRoutesById {
   '/guide': typeof GuideRoute
   '/login': typeof LoginRoute
   '/operator': typeof OperatorRoute
+  '/support': typeof SupportRoute
   '/telegram': typeof TelegramRoute
   '/wallet': typeof WalletRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
@@ -150,6 +159,7 @@ export interface FileRouteTypes {
     | '/guide'
     | '/login'
     | '/operator'
+    | '/support'
     | '/telegram'
     | '/wallet'
     | '/admin'
@@ -165,6 +175,7 @@ export interface FileRouteTypes {
     | '/guide'
     | '/login'
     | '/operator'
+    | '/support'
     | '/telegram'
     | '/wallet'
     | '/admin'
@@ -181,6 +192,7 @@ export interface FileRouteTypes {
     | '/guide'
     | '/login'
     | '/operator'
+    | '/support'
     | '/telegram'
     | '/wallet'
     | '/_authenticated/admin'
@@ -198,6 +210,7 @@ export interface RootRouteChildren {
   GuideRoute: typeof GuideRoute
   LoginRoute: typeof LoginRoute
   OperatorRoute: typeof OperatorRoute
+  SupportRoute: typeof SupportRoute
   TelegramRoute: typeof TelegramRoute
   WalletRoute: typeof WalletRoute
   AuthResetRoute: typeof AuthResetRoute
@@ -249,6 +262,13 @@ declare module '@tanstack/react-router' {
       path: '/operator'
       fullPath: '/operator'
       preLoaderRoute: typeof OperatorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/support': {
+      id: '/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof SupportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/telegram': {
@@ -328,6 +348,7 @@ const rootRouteChildren: RootRouteChildren = {
   GuideRoute: GuideRoute,
   LoginRoute: LoginRoute,
   OperatorRoute: OperatorRoute,
+  SupportRoute: SupportRoute,
   TelegramRoute: TelegramRoute,
   WalletRoute: WalletRoute,
   AuthResetRoute: AuthResetRoute,

@@ -11,7 +11,7 @@ import { useSession } from "@/hooks/use-session";
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
     { title: `${APP_NAME} — Edit text in your screen recordings` },
-    { name: "description", content: "Tap any text, percentage bar or graph curve inside your screen recording and edit it right there with AI. Original audio preserved, MP4 export, $1 per upload, no subscription." },
+    { name: "description", content: "Tap any text, percentage bar or graph curve inside your screen recording and edit it right there with AI. Original audio preserved, MP4 export, $1 per upload or an unlimited Pass from $15/month." },
     { property: "og:title", content: `${APP_NAME} — Edit text in your screen recordings` },
     { property: "og:description", content: "Detect text, tap to replace it, sync percentage bars and bend graph curves — without re-recording. $1 per upload." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
@@ -50,7 +50,11 @@ const faqs = [
   ["Does editing affect my original audio?", "No. Your original audio is preserved in the exported MP4."],
   ["Can repeated or scrolling text be replaced?", "Yes. Save scans the recording and tracks each edit wherever it is visible, including scrolling, sliding, tab changes and reappearing text. Keep the editor open until Save finishes and check the preview before exporting."],
   ["Which video formats are supported?", "Any common video format (MP4, MOV, WebM, MKV and more). If your browser can't play it directly, it's converted to MP4 on your device when supported. Export is MP4."],
-  ["How much does it cost?", "Creating an account is free. Add funds to your wallet, then each uploaded video costs $1 after preparation. There is no subscription, no recurring charge and no free video credits. Exports and repeat downloads of the same upload are free."],
+  ["How much does it cost?", "Creating an account is free. Pay per upload: add funds to your wallet and each video costs $1, on any device. Or buy a Pass for unlimited uploads — Monthly $15, 6 Months $49, Yearly $99, Lifetime $499. Exports and repeat downloads are free."],
+  ["What is a Pass?", "A Pass gives you unlimited video uploads and edits while it is valid: Monthly Pass $15 for 1 month, 6 Months Pass $49, Yearly Pass $99, and Lifetime Pass $499 forever. Buy it in Wallet & Pass with OxaPay or your wallet balance; it activates as soon as payment is confirmed."],
+  ["How many devices can I use a Pass on?", "A Pass works on 1 device only — the first device you use it on. Logging out and in on another device does not move the pass. Wallet pay-per-upload ($1) works on unlimited devices."],
+  ["I need my Pass on a second device. What do I do?", "Message Support from your account and ask for an extra device. Support replies in your ticket and can raise your device limit to 2, 3 or more after you agree. If your device changed, support can reset your registered device."],
+  ["What happens when my Pass expires?", "Uploads go back to $1 each from your wallet balance, on any device. You can buy a new pass any time; buying while a pass is active extends your validity."],
   ["Is my uploaded video secure?", "Video editing, tracking and export happen in your browser. Only a single still frame is sent to the AI to read the text; the full video is not uploaded for editing."],
   ["Does it work on my phone?", "Yes. The editor works on phone and desktop — on a phone you tap the text, bar or curve directly with your finger, and rendering happens on your device."],
 ];
@@ -81,7 +85,7 @@ function Landing() {
             <Button asChild variant="outline" size="lg" className="cta-ghost"><a href="#demo"><Play className="size-4" /> Watch Product Demo</a></Button>
           </div>
           <ul className="hero-chips mt-9 text-sm font-semibold">
-            {[{icon:CircleDollarSign,t:"$1 Per Upload"},{icon:MousePointerClick,t:"Tap to Edit"},{icon:ChartSpline,t:"Graph Curve Bend"},{icon:InfinityIcon,t:"Free Exports"}].map(x => <li key={x.t} className="trust-item"><x.icon className="size-4" />{x.t}</li>)}
+            {[{icon:CircleDollarSign,t:"$1 Per Upload or Unlimited Pass"},{icon:MousePointerClick,t:"Tap to Edit"},{icon:ChartSpline,t:"Graph Curve Bend"},{icon:InfinityIcon,t:"Free Exports"}].map(x => <li key={x.t} className="trust-item"><x.icon className="size-4" />{x.t}</li>)}
           </ul>
         </div>
         <div className="reveal"><HeroEditor /></div>
@@ -180,23 +184,42 @@ function Landing() {
 
     {/* PRICING + FAQ */}
     <section id="pricing" className="section-pad lavender scroll-mt-24">
-      <div className="mx-auto grid max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-2">
-        <div className="reveal">
-          <p className="eyebrow">Simple & Affordable</p>
-          <div className="mt-6 flex flex-wrap items-end gap-x-4">
-            <span className="price-big">$1</span>
-            <span className="pb-3 text-2xl font-extrabold">per upload</span>
-          </div>
-          <ul className="mt-8 space-y-4 text-base">
-            {["Free account — add funds to your wallet when you need them", "Pay only $1 for each video upload, charged after preparation", "Tap-edit text, bars and graph curves, then Save once", "Free exports and re-exports of the same upload", "MP4 output with original audio, no subscription"].map(t => <li key={t} className="flex items-center gap-3"><Check className="size-5 shrink-0 text-success" />{t}</li>)}
-          </ul>
-          <Button asChild size="lg" className="cta-primary mt-10">{start("Start Editing for $1")}</Button>
-          <p className="mt-4 text-sm text-muted-foreground">Free signup. $1 per upload from your wallet. No free video credits.</p>
-          <ol className="pricing-steps" aria-label="How billing works">
-            {["Create a free account", "Add funds to your wallet", "Upload — $1 per video", "Export free, as often as you like"].map((t, i) => <li key={t}><span>{i + 1}</span>{t}</li>)}
-          </ol>
+      <div className="mx-auto max-w-7xl px-5 sm:px-8">
+        <div className="reveal text-center">
+          <p className="eyebrow justify-center">Pricing</p>
+          <h2 className="section-title mt-4">Pay per upload, or go <span className="grad-text">unlimited with a Pass</span></h2>
+          <p className="mx-auto mt-4 max-w-2xl text-lg text-muted-foreground">$1 per upload from your wallet works on any device. A Pass gives unlimited uploads on <strong>1 device only</strong> — extra devices can be added by Support.</p>
         </div>
-        <div id="faq" className="reveal scroll-mt-28">
+        <div className="reveal mt-12 grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
+          <article className="flex flex-col rounded-2xl border border-border bg-white p-6 shadow-sm">
+            <h3 className="font-display text-lg font-extrabold">Pay per upload</h3>
+            <p className="mt-2"><span className="price-big" style={{ fontSize: "2.6rem" }}>$1</span><span className="text-sm text-muted-foreground"> / upload</span></p>
+            <ul className="mt-4 grid gap-2 text-sm text-muted-foreground">
+              <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-success" />Top up your wallet ($5, $10, $20 or custom)</li>
+              <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-success" /><span><strong className="text-foreground">Unlimited devices</strong> — log in anywhere</span></li>
+              <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-success" />Free exports &amp; re-exports of each upload</li>
+            </ul>
+            <Button asChild size="lg" variant="outline" className="mt-auto pt-0 translate-y-6">{start("Start for $1")}</Button>
+          </article>
+          {[
+            { name: "Monthly Pass", price: "$15", per: "1 month", popular: false },
+            { name: "6 Months Pass", price: "$49", per: "6 months", popular: false },
+            { name: "Yearly Pass", price: "$99", per: "1 year", popular: true },
+            { name: "Lifetime Pass", price: "$499", per: "lifetime", popular: false },
+          ].map(plan => <article key={plan.name} className={`relative flex flex-col rounded-2xl border bg-white p-6 shadow-sm ${plan.popular ? "border-primary ring-2 ring-primary/20" : "border-border"}`}>
+            {plan.popular && <span className="absolute -top-3 left-4 rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-foreground">Most popular</span>}
+            <h3 className="font-display text-lg font-extrabold">{plan.name}</h3>
+            <p className="mt-2"><span className="price-big" style={{ fontSize: "2.6rem" }}>{plan.price}</span><span className="text-sm text-muted-foreground"> / {plan.per}</span></p>
+            <ul className="mt-4 grid gap-2 text-sm text-muted-foreground">
+              <li className="flex gap-2"><InfinityIcon className="mt-0.5 size-4 shrink-0 text-primary" />Unlimited uploads &amp; edits</li>
+              <li className="flex gap-2"><MonitorSmartphone className="mt-0.5 size-4 shrink-0 text-primary" /><span><strong className="text-foreground">1 device only</strong> — extra device via Support</span></li>
+              <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-success" />Tap-edit, Save &amp; free MP4 export</li>
+            </ul>
+            <Button asChild size="lg" className="cta-primary mt-auto translate-y-6"><Link to="/wallet">Get {plan.name}</Link></Button>
+          </article>)}
+        </div>
+        <p className="reveal mt-10 text-center text-sm text-muted-foreground">A pass is bound to the first device you use it on — logging out and in elsewhere does not move it. Need 2 or 3 devices? <Link to="/support" search={{ topic: "extra_device" }} className="font-semibold text-primary underline">Ask Support</Link> and we can raise your device limit.</p>
+        <div id="faq" className="reveal mx-auto mt-16 max-w-3xl scroll-mt-28">
           <h2 className="flex items-center gap-3 text-2xl font-extrabold"><span className="faq-q"><HelpCircle className="size-5" /></span> Frequently Asked Questions</h2>
           <Accordion type="single" collapsible className="mt-7 space-y-3">
             {faqs.map(([q, a], i) => <AccordionItem key={q} value={`faq-${i}`} className="faq-item">
@@ -213,8 +236,8 @@ function Landing() {
       <div className="final-cta reveal mx-auto max-w-6xl">
         <p className="eyebrow justify-center text-white/80"><Video className="size-4" /> Ready when you are</p>
         <h2 className="final-cta-title mx-auto mt-4 max-w-3xl text-3xl font-extrabold leading-tight sm:text-4xl">Your next recording deserves a perfect edit.</h2>
-        <p className="final-cta-copy mx-auto mt-4 max-w-2xl text-white/85">Upload once, tap-edit text, bars and graph curves, export free as many times as you want — for just $1.</p>
-        <Button asChild size="lg" className="cta-white mt-9">{start("Start Editing for $1")}</Button>
+        <p className="final-cta-copy mx-auto mt-4 max-w-2xl text-white/85">Upload once, tap-edit text, bars and graph curves, export free as many times as you want — $1 per upload, or unlimited with a Pass.</p>
+        <Button asChild size="lg" className="cta-white mt-9">{start("Start Editing")}</Button>
       </div>
     </section>
 
@@ -231,7 +254,7 @@ function Landing() {
             <a href="#features">Features</a><a href="#workflow">How It Works</a><a href="#demo">Examples</a><a href="#pricing">Pricing</a>
           </div></nav>
           <nav aria-label="Workspace"><h3 className="footer-h">Workspace</h3><div className="footer-links">
-            <Link to="/editor">Video editor</Link><Link to="/wallet">Wallet & payments</Link><Link to="/guide">Getting started</Link><a href="#faq">Frequently asked questions</a>
+            <Link to="/editor">Video editor</Link><Link to="/wallet">Wallet & Pass</Link><Link to="/support">Support</Link><Link to="/guide">Getting started</Link><a href="#faq">Frequently asked questions</a>
           </div></nav>
           <nav aria-label="Account"><h3 className="footer-h">Your account</h3><div className="footer-links">
             <Link to="/login" search={{ mode: "login" }}>Sign in</Link>

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Upload, ScanText, Download, Loader2, Save, Check, RotateCcw, Film, MonitorPlay, HelpCircle, Wallet, X, MousePointerClick, ChartSpline } from "lucide-react";
+import { Upload, ScanText, Download, Loader2, Save, Check, RotateCcw, Film, MonitorPlay, HelpCircle, Wallet, X, MousePointerClick, ChartSpline, Ticket, Headset, MonitorSmartphone, Infinity as InfinityIcon } from "lucide-react";
 import { detectText } from "@/lib/detect-text.functions";
 import { drawEdits, analyzeBox, detectBar, parsePercent, sortEditsReadingOrder, sortReadingOrder, sanitizeBoxes, dedupeBoxes, type Edit } from "@/lib/text-edit";
 import { detectDashedCurve, detectGraphCurve, distanceToCurve, findGraphCurves } from "@/lib/graph-edit";
@@ -16,6 +16,7 @@ import { prepareVideo, type PrepareStage } from "@/lib/prepare-video";
 import { VideoPreviewControls } from "@/components/video-preview-controls";
 import { useSession } from "@/hooks/use-session";
 import { chargeVideo, useWallet } from "@/lib/wallet";
+import { useMyPass, registerThisDevice, passPlan } from "@/lib/pass";
 import { startTopup } from "@/lib/oxapay.functions";
 import { AuthGate } from "@/components/auth-gate";
 import { EditorWorkflow } from "@/components/editor-workflow";
@@ -90,6 +91,18 @@ function Index() {
   const [err, setErr] = useState("");
   const { session, loading: sessionLoading } = useSession();
   const wallet = useWallet(session?.user.id);
+  const myPass = useMyPass(session?.user.id);
+  const [deviceAllowed, setDeviceAllowed] = useState<boolean | null>(null);
+  const [walletMode, setWalletMode] = useState(false);
+  const passActive = myPass.data?.active === true;
+  const deviceBlocked = passActive && deviceAllowed === false && !walletMode;
+  const passUnlimited = passActive && deviceAllowed !== false && !walletMode;
+  useEffect(() => {
+    if (!session?.user.id) return;
+    let live = true;
+    void registerThisDevice().then(r => { if (live) setDeviceAllowed(r.active ? (r.allowed ?? null) : null); }).catch(() => {});
+    return () => { live = false; };
+  }, [session?.user.id]);
   const topup = useServerFn(startTopup);
   const [payBusy, setPayBusy] = useState(false);
   const [payError, setPayError] = useState("");
@@ -189,7 +202,7 @@ function Index() {
     let f: File;
     try {
       f = await preparePaidUpload(pendingUpload.file, pendingUpload.reference,
-        picked => prepareVideo(picked, (stage, p) => { setPrepareStage(stage); reportProgress(p); }), chargeVideo);
+        picked => prepareVideo(picked, (stage, p) => { setPrepareStage(stage); reportProgress(p); }), ref => chargeVideo(ref, { useWallet: walletMode }));
     } catch (e) {
       setUploadError(e instanceof Error ? e.message : "This video could not be opened.");
       void wallet.refetch();
@@ -521,7 +534,7 @@ function Index() {
             <h1 className="font-display text-3xl font-semibold sm:text-4xl">Upload your video</h1>
             <p className="text-sm leading-6 text-muted-foreground">Choose your recording below. Detect the text, tap anything on the video to edit it — text, percentage bars and graph curves — then Save once and export free.</p>
           </div>
-          <EditorWorkflow step={0} hint="Choose a recording, then confirm the $1 upload charge. Editing, export and downloads are included." />
+          <EditorWorkflow step={0} hint={passUnlimited ? "Your pass is active — unlimited uploads on this device. Editing, export and downloads are included." : deviceBlocked ? "Your pass is active on another device. A pass works on 1 device only." : "Choose a recording, then confirm the $1 upload charge — or buy a pass for unlimited uploads. Editing, export and downloads are included."} />
           <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); chooseFile(e.dataTransfer.files[0]); }} className="editor-dropzone w-full px-5 py-10 sm:py-14">
             <div className="flex flex-col items-center gap-5">
               <div className="flex size-16 items-center justify-center rounded-2xl bg-[#EDE9FE]"><Film className="size-8 text-primary" strokeWidth={1.5} /></div>
@@ -537,8 +550,21 @@ function Index() {
             <li><Save className="size-5" /><strong>Save once</strong><span>Edits follow the whole recording</span></li>
             <li><Download className="size-5" /><strong>Export free</strong><span>MP4 with your original audio</span></li>
           </ol>
-          <p className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold"><Wallet className="size-4 text-primary" />$1 per upload <span className="text-success">· Export & downloads free</span></p>
-          <div className="flex flex-wrap justify-center gap-3"><Button asChild variant="outline" className="editor-tool-btn h-11"><Link to="/guide">Read the step-by-step guide</Link></Button><Button asChild variant="ghost" className="editor-tool-btn h-11"><Link to="/wallet">Check wallet & add funds</Link></Button></div>
+          {passActive && deviceAllowed === false && !walletMode ? (
+            <div role="alert" className="mx-auto w-full max-w-2xl rounded-2xl border border-amber-300 bg-amber-50 p-5 text-left">
+              <p className="flex items-center gap-2 font-display text-lg font-extrabold"><MonitorSmartphone className="size-5 text-amber-700" />Your pass is on another device</p>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">Your {passPlan(myPass.data?.plan_id)?.name ?? "pass"} works on <strong className="text-foreground">1 device only</strong>, and this is a different device, so unlimited uploads are not available here. Logging out and in does not move the pass. Ask Support to add this as an extra device, or pay $1 from your wallet on this device.</p>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <Button asChild className="h-11"><Link to="/support" search={{ topic: "extra_device" }}><Headset className="size-4" />Request extra device</Link></Button>
+                <Button variant="outline" className="h-11" onClick={() => setWalletMode(true)}><Wallet className="size-4" />Pay $1 from wallet here</Button>
+              </div>
+            </div>
+          ) : passUnlimited ? (
+            <p className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold"><Ticket className="size-4 text-primary" />{passPlan(myPass.data?.plan_id)?.name ?? "Pass"} active — unlimited uploads on this device <span className="text-success">· Export &amp; downloads free</span></p>
+          ) : (
+            <p className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold"><Wallet className="size-4 text-primary" />$1 per upload, any device <span className="text-success">· or a Pass for unlimited uploads on 1 device</span></p>
+          )}
+          <div className="flex flex-wrap justify-center gap-3"><Button asChild variant="outline" className="editor-tool-btn h-11"><Link to="/guide">Read the step-by-step guide</Link></Button><Button asChild variant="ghost" className="editor-tool-btn h-11"><Link to="/wallet">Wallet, Pass & add funds</Link></Button></div>
         </section>
       ) : (
         <div className="mx-auto max-w-[1600px]">
@@ -623,16 +649,20 @@ function Index() {
       <input ref={uploadRef} type="file" accept="video/*,.mp4,.mov,.m4v,.webm,.mkv,.avi,.3gp,.flv,.wmv,.ts,.mts,.hevc" disabled={!!busy} className="hidden" aria-label="Video file" onChange={(e) => { chooseFile(e.target.files?.[0]); e.target.value = ""; }} />
       <AlertDialog open={Boolean(pendingUpload)} onOpenChange={open => { if (!open && !busyRef.current) setPendingUpload(null); }}>
         <AlertDialogContent className="max-h-[90svh] w-[calc(100%-2rem)] overflow-y-auto rounded-[1.1rem] border-[#EAE6F5]">
-          <AlertDialogHeader><AlertDialogTitle>Upload this video for $1?</AlertDialogTitle><AlertDialogDescription className="leading-6">$1 is deducted from your wallet after this recording is prepared successfully. Text editing, Save, export and downloads of this upload have no further charge. A new upload costs another $1.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogHeader><AlertDialogTitle>{passUnlimited ? "Upload with your pass — unlimited" : deviceBlocked ? "Your pass is on another device" : "Upload this video for $1?"}</AlertDialogTitle><AlertDialogDescription className="leading-6">{passUnlimited
+            ? "Your pass covers this upload — no wallet charge. Unlimited uploads on this device while your pass is valid. Text editing, Save, export and downloads are included."
+            : deviceBlocked
+              ? "A pass works on 1 device only, and this is a different device. Request an extra device from Support, or pay $1 from your wallet for this upload on this device."
+              : "$1 is deducted from your wallet after this recording is prepared successfully. Text editing, Save, export and downloads of this upload have no further charge. A new upload costs another $1 — or buy a pass for unlimited uploads on 1 device."}</AlertDialogDescription></AlertDialogHeader>
           <p className="break-words text-sm font-semibold">{pendingUpload?.file.name}</p>
           <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border py-3 text-sm"><span>Wallet balance</span><strong>{wallet.isPending ? "Loading…" : wallet.isError ? "Unavailable" : `$${((wallet.data ?? 0) / 100).toFixed(2)}`}</strong><Button variant="ghost" size="icon" aria-label="Refresh upload balance" title="Refresh balance" disabled={wallet.isFetching || Boolean(busy)} onClick={() => void wallet.refetch()}><RotateCcw className={wallet.isFetching ? "animate-spin" : ""} /></Button></div>
-          {!wallet.isPending && !wallet.isError && (wallet.data ?? 0) < 100 && <p role="alert" className="text-sm text-destructive">Add at least $1 to your wallet before uploading. No charge has been made.</p>}
-          {(wallet.data ?? 0) < 100 && <p className="text-xs text-muted-foreground">Add funds in your Wallet with OxaPay, then select your video again. Upload costs $1; export is free.</p>}
+          {!passUnlimited && !wallet.isPending && !wallet.isError && (wallet.data ?? 0) < 100 && <p role="alert" className="text-sm text-destructive">Add at least $1 to your wallet before uploading. No charge has been made.</p>}
+          {!passUnlimited && (wallet.data ?? 0) < 100 && <p className="text-xs text-muted-foreground">Add funds in your Wallet with OxaPay, or buy a pass for unlimited uploads, then select your video again.</p>}
           {payError && <p role="alert" className="text-sm text-destructive">{payError}</p>}
           {uploadError && <p role="alert" className="break-words text-sm text-destructive">{uploadError}</p>}
           {uploadError && busy !== "prepare" && <Button variant="secondary" onClick={() => { const input = uploadRef.current; if (input) { input.value = ""; input.click(); } }}><Upload />Choose the video again</Button>}
           {busy === "prepare" && <PrepareStatus stage={prepareStage} progress={progress} />}
-          <AlertDialogFooter className="gap-2"><Button variant="outline" disabled={Boolean(busy)} onClick={() => setPendingUpload(null)}>Cancel</Button>{!wallet.isPending && (wallet.isError || (wallet.data ?? 0) < 100) ? <Button asChild><Link to="/wallet" onClick={() => setPendingUpload(null)}><Wallet />View wallet</Link></Button> : <Button disabled={Boolean(busy) || wallet.isPending} onClick={() => void onFile()}>{busy ? <Loader2 className="animate-spin" /> : <Upload />}{busy ? "Preparing upload…" : "Upload & pay $1"}</Button>}</AlertDialogFooter>
+          <AlertDialogFooter className="gap-2"><Button variant="outline" disabled={Boolean(busy)} onClick={() => setPendingUpload(null)}>Cancel</Button>{deviceBlocked ? <><Button asChild><Link to="/support" search={{ topic: "extra_device" }} onClick={() => setPendingUpload(null)}><Headset />Request extra device</Link></Button><Button variant="secondary" disabled={Boolean(busy)} onClick={() => setWalletMode(true)}><Wallet />Pay $1 from wallet here</Button></> : !passUnlimited && !wallet.isPending && (wallet.isError || (wallet.data ?? 0) < 100) ? <Button asChild><Link to="/wallet" onClick={() => setPendingUpload(null)}><Wallet />Wallet &amp; Pass</Link></Button> : <Button disabled={Boolean(busy) || (!passUnlimited && wallet.isPending)} onClick={() => void onFile()}>{busy ? <Loader2 className="animate-spin" /> : passUnlimited ? <InfinityIcon /> : <Upload />}{busy ? "Preparing upload…" : passUnlimited ? "Upload — unlimited" : "Upload & pay $1"}</Button>}</AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </main>

@@ -17,14 +17,16 @@ export const Route = createFileRoute("/guide")({
 });
 
 const FAQ = [
-  ["How much does it cost?", "Creating an account is free. Add funds to your wallet, then each upload costs $1 after preparation. Editing, Save, export and repeat downloads of that upload are free. No subscription."],
+  ["How much does it cost?", "Creating an account is free. Pay per upload: add funds to your wallet and each upload costs $1, on any device. Or buy a Pass for unlimited uploads — Monthly $15, 6 Months $49, Yearly $99, Lifetime $499. Editing, Save, export and repeat downloads are free."],
+  ["How many devices does a Pass work on?", "1 device only — the first device you use it on. Logging out and in on another device does not move the pass. Wallet pay-per-upload works on unlimited devices."],
+  ["I need my Pass on another device — what do I do?", "Open Support in your account and request an extra device. Support replies in your ticket and can raise your device limit to 2, 3 or more, or reset your registered device if you changed phones/computers."],
   ["Is there a side list or search for text?", "No. Press Detect text and every word is outlined on the video itself. Tap the text, type the replacement in the popup beside it, then tap the next one."],
   ["How do percentage bars work?", "Type a percentage and the bar becomes exactly that long — 82.5% fills 82.5% of the track. Tap the bar itself for Blur, Dark / Brightness, Thickness and Left / Right / Up / Down options."],
   ["How do I edit a graph curve?", "Click Edit graph or tap the curve itself, then grab the existing line and drag it up, down, left or right. The dotted curve bends too, and dragging inside the graph moves the whole curve. Save once and it follows the whole video."],
   ["Is my video uploaded to your server?", "No. Editing, tracking and export run in your own browser. Only a single still frame is sent to the AI to read the text."],
   ["Which formats work?", "Any common video format — MP4, MOV, WebM, MKV and more. If your browser can't play it directly, it's converted to MP4 on your device when supported. Export is MP4 with your original audio."],
   ["The old text flashes for a moment — what do I do?", "Detect on a frame where the text is sharp, then Save again. Tracking follows text through scrolling, sliding and tab changes; play the whole video and check before exporting."],
-  ["How do I add money?", "Open Wallet, choose $5, $10, $20 or a custom amount under Add funds, and pay with OxaPay. Your balance updates automatically after payment is confirmed."],
+  ["How do I add money or buy a Pass?", "Open Wallet & Pass. For wallet funds choose $5, $10, $20 or a custom amount and pay with OxaPay. For a pass, choose Monthly, 6 Months, Yearly or Lifetime and pay with OxaPay or your wallet balance. Everything activates automatically after payment is confirmed."],
   ["Does it work on my phone?", "Yes. On a phone you tap the text, bar or curve directly with your finger. Keep the tab open while Save and export run, then tap Download ready video."],
 ];
 

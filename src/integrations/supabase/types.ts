@@ -135,13 +135,43 @@ export type Database = {
         }
         Relationships: []
       }
+      pass_devices: {
+        Row: { created_at: string; device_id: string; id: string; label: string; last_seen_at: string; user_id: string }
+        ComputedFields: never
+        Insert: { created_at?: string; device_id: string; id?: string; label?: string; last_seen_at?: string; user_id: string }
+        Update: { created_at?: string; device_id?: string; id?: string; label?: string; last_seen_at?: string; user_id?: string }
+        Relationships: []
+      }
+      support_messages: {
+        Row: { body: string; created_at: string; id: string; is_admin: boolean; sender_id: string; ticket_id: string }
+        ComputedFields: never
+        Insert: { body: string; created_at?: string; id?: string; is_admin?: boolean; sender_id: string; ticket_id: string }
+        Update: { body?: string; created_at?: string; id?: string; is_admin?: boolean; sender_id?: string; ticket_id?: string }
+        Relationships: []
+      }
+      support_tickets: {
+        Row: { category: string; created_at: string; id: string; status: string; subject: string; updated_at: string; user_id: string }
+        ComputedFields: never
+        Insert: { category?: string; created_at?: string; id?: string; status?: string; subject: string; updated_at?: string; user_id: string }
+        Update: { category?: string; created_at?: string; id?: string; status?: string; subject?: string; updated_at?: string; user_id?: string }
+        Relationships: []
+      }
+      user_passes: {
+        Row: { device_limit: number; expires_at: string | null; plan_id: string; starts_at: string; updated_at: string; user_id: string }
+        ComputedFields: never
+        Insert: { device_limit?: number; expires_at?: string | null; plan_id: string; starts_at?: string; updated_at?: string; user_id: string }
+        Update: { device_limit?: number; expires_at?: string | null; plan_id?: string; starts_at?: string; updated_at?: string; user_id?: string }
+        Relationships: []
+      }
       wallet_payments: {
         Row: {
           amount_cents: number
           created_at: string
           currency: string
           id: string
+          kind: string
           paid_at: string | null
+          plan_id: string | null
           provider: string
           status: string
           track_id: string | null
@@ -153,7 +183,9 @@ export type Database = {
           created_at?: string
           currency?: string
           id?: string
+          kind?: string
           paid_at?: string | null
+          plan_id?: string | null
           provider?: string
           status?: string
           track_id?: string | null
@@ -164,7 +196,9 @@ export type Database = {
           created_at?: string
           currency?: string
           id?: string
+          kind?: string
           paid_at?: string | null
+          plan_id?: string | null
           provider?: string
           status?: string
           track_id?: string | null
@@ -241,7 +275,20 @@ export type Database = {
         Returns: Json
       }
       admin_user_history: { Args: { _user_id: string }; Returns: Json }
-      charge_video: { Args: { _ref: string }; Returns: number }
+      charge_video: { Args: { _ref: string; _device_id?: string; _use_wallet?: boolean }; Returns: number }
+      get_my_pass: { Args: Record<PropertyKey, never>; Returns: Json }
+      register_pass_device: { Args: { _device_id: string; _label?: string }; Returns: Json }
+      buy_pass_wallet: { Args: { _plan: string; _device_id?: string; _label?: string }; Returns: Json }
+      admin_grant_pass: { Args: { _user_id: string; _plan: string }; Returns: Json }
+      admin_revoke_pass: { Args: { _user_id: string }; Returns: boolean }
+      admin_set_device_limit: { Args: { _user_id: string; _limit: number }; Returns: number }
+      admin_remove_device: { Args: { _user_id: string; _device_row_id: string }; Returns: boolean }
+      admin_user_pass: { Args: { _user_id: string }; Returns: Json }
+      create_support_ticket: { Args: { _category: string; _subject: string; _body: string }; Returns: string }
+      reply_support_ticket: { Args: { _ticket_id: string; _body: string }; Returns: boolean }
+      my_support_tickets: { Args: Record<PropertyKey, never>; Returns: Json }
+      admin_support_tickets: { Args: { _status?: string }; Returns: Json }
+      admin_set_ticket_status: { Args: { _ticket_id: string; _status: string }; Returns: boolean }
       claim_telegram_job: {
         Args: { _lease_id: string }
         Returns: {

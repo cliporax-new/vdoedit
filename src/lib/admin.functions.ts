@@ -75,3 +75,53 @@ export const adminAdjust = createServerFn({ method: "POST" })
     if (balance < 0) throw new Error("Balance check failed after adjustment. Please verify this wallet before further changes.");
     return balance;
   });
+
+export const adminPassAction = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({
+    userId: z.string().uuid(),
+    action: z.enum(["grant", "revoke", "set_limit", "remove_device"]),
+    plan: z.enum(["monthly", "six_month", "yearly", "lifetime"]).optional(),
+    limit: z.number().int().min(1).max(20).optional(),
+    deviceRowId: z.string().uuid().optional(),
+  }).parse(input))
+  .handler(async ({ context, data }) => {
+    const rpc = data.action === "grant" ? context.supabase.rpc("admin_grant_pass", { _user_id: data.userId, _plan: data.plan ?? "monthly" })
+      : data.action === "revoke" ? context.supabase.rpc("admin_revoke_pass", { _user_id: data.userId })
+      : data.action === "set_limit" ? context.supabase.rpc("admin_set_device_limit", { _user_id: data.userId, _limit: data.limit ?? 1 })
+      : context.supabase.rpc("admin_remove_device", { _user_id: data.userId, _device_row_id: data.deviceRowId ?? data.userId });
+    const result = await rpc;
+    if (result.error) throw new Error("Admin pass action failed. Check admin access and try again.");
+    return { ok: true };
+  });
+
+export const adminUserPass = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ userId: z.string().uuid() }).parse(input))
+  .handler(async ({ context, data }) => {
+    const result = await context.supabase.rpc("admin_user_pass", { _user_id: data.userId });
+    if (result.error) throw new Error("Pass details could not be loaded.");
+    const { myPassSchema } = await import("./pass");
+    return myPassSchema.parse(result.data);
+  });
+
+export const adminTickets = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({ status: z.enum(["", "open", "answered", "closed"]) }).parse(input))
+  .handler(async ({ context, data }) => {
+    const result = await context.supabase.rpc("admin_support_tickets", { _status: data.status });
+    if (result.error) throw new Error("Support tickets could not be loaded.");
+    const { adminTicketSchema } = await import("./support");
+    return z.array(adminTicketSchema).parse(result.data);
+  });
+
+export const adminTicketStatus = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({
+    ticketId: z.string().uuid(), status: z.enum(["open", "answered", "closed"]),
+  }).parse(input))
+  .handler(async ({ context, data }) => {
+    const result = await context.supabase.rpc("admin_set_ticket_status", { _ticket_id: data.ticketId, _status: data.status });
+    if (result.error) throw new Error("Ticket status could not be changed.");
+    return { ok: true };
+  });
