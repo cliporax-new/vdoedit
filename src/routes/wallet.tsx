@@ -79,7 +79,7 @@ function WalletPage() {
     <SiteHeader />
     <div className="mx-auto max-w-5xl px-4 pb-12 pt-8 sm:px-6">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div><p className="text-sm text-primary">Your account</p><h1 className="mt-1 font-display text-3xl sm:text-4xl">Wallet</h1><p className="mt-2 break-all text-sm text-muted-foreground">{session.user.email}</p></div>
+        <div><p className="text-sm font-bold text-primary">Your account</p><h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Wallet</h1><p className="mt-2 break-all text-sm text-muted-foreground">{session.user.email}</p><p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">Add funds once, then each upload costs $1. Tap-edit text, bars and graph curves, Save, and export free as often as you like.</p></div>
         <Button asChild variant="outline" className="h-11"><Link to="/editor"><Film className="size-4" />Upload video</Link></Button>
       </div>
       {search.payment && <div role="status" className="mb-6 flex flex-wrap items-start gap-3 rounded-lg border border-border bg-panel p-4">
@@ -117,7 +117,13 @@ function WalletPage() {
               <p className="flex items-start gap-2 text-xs leading-5 text-muted-foreground"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />You will be redirected to OxaPay to pay. Your balance updates automatically after payment is confirmed.</p>
             </>}
           </div>
-          <p className="mt-5 border-t border-border pt-4 text-xs leading-5 text-muted-foreground">Each upload costs $1, deducted after preparation. Editing, export and downloads are free for that upload. A new upload costs another $1.</p>
+          <ol className="wallet-how" aria-label="How billing works">
+            <li><span>1</span>Add funds with OxaPay</li>
+            <li><span>2</span>Upload a video — $1 after preparation</li>
+            <li><span>3</span>Detect, tap-edit, Save</li>
+            <li><span>4</span>Export &amp; download free, again and again</li>
+          </ol>
+          <p className="mt-5 border-t border-border pt-4 text-xs leading-5 text-muted-foreground">Each upload costs $1, deducted after preparation. Editing, export and downloads are free for that upload. A new upload costs another $1. No subscription.</p>
         </section>
         <section className="min-w-0 border-t border-border pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0" aria-labelledby="history-title">
           <div className="mb-4 flex items-center justify-between gap-2"><h2 id="history-title" className="font-display text-xl">Transactions</h2><Button type="button" variant="ghost" size="icon" aria-label="Refresh transactions" title="Refresh transactions" disabled={tx.isFetching} onClick={() => { void tx.refetch(); void wallet.refetch(); }}><RefreshCw className={tx.isFetching ? "size-4 animate-spin" : "size-4"} /></Button></div>

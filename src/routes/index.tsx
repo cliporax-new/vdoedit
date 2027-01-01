@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, X, Video, RefreshCcw, ScanText, Percent, Radar, Volume2, Clapperboard, Lock, Check, Play, Pause, Upload, PencilLine, Save, Download, Sparkles, ShieldCheck, Zap, Infinity as InfinityIcon, Headset, Type, BarChart3, Crosshair, AudioLines, Film, Replace, MonitorSmartphone, CircleDollarSign, HelpCircle } from "lucide-react";
+import { ArrowRight, X, Video, RefreshCcw, ScanText, Percent, Radar, Volume2, Clapperboard, Lock, Check, Play, Pause, Upload, PencilLine, Save, Download, Sparkles, ShieldCheck, Zap, Infinity as InfinityIcon, Headset, Type, BarChart3, Crosshair, AudioLines, Film, Replace, MonitorSmartphone, CircleDollarSign, HelpCircle, MousePointerClick, ChartSpline, Wallet, ShieldCheck as ShieldCheckIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { SiteHeader } from "@/components/site-header";
@@ -11,45 +11,48 @@ import { useSession } from "@/hooks/use-session";
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
     { title: `${APP_NAME} — Edit text in your screen recordings` },
-    { name: "description", content: "Edit text, numbers, percentages and progress bars directly inside your screen recordings with AI. Original audio preserved, MP4 export, $1 per upload, no subscription." },
+    { name: "description", content: "Tap any text, percentage bar or graph curve inside your screen recording and edit it right there with AI. Original audio preserved, MP4 export, $1 per upload, no subscription." },
     { property: "og:title", content: `${APP_NAME} — Edit text in your screen recordings` },
-    { property: "og:description", content: "Your screen recording, perfected with AI. Replace text and numbers without re-recording. $1 per upload." },
+    { property: "og:description", content: "Detect text, tap to replace it, sync percentage bars and bend graph curves — without re-recording. $1 per upload." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
   ] }), component: Landing,
 });
 
 const strip = [
-  { icon: Type, title: "Text & Number Replace", body: "Change any text or number" },
-  { icon: BarChart3, title: "Progress & Percentage", body: "Update progress bars & values" },
-  { icon: Crosshair, title: "Whole-Video Tracking", body: "Replaces text everywhere" },
-  { icon: AudioLines, title: "Original Audio", body: "Keeps your original audio" },
-  { icon: Zap, title: "Fast Export", body: "Get MP4 instantly" },
+  { icon: MousePointerClick, title: "Tap-to-Edit Text", body: "Tap the text, type the change" },
+  { icon: BarChart3, title: "Bar & Percentage Sync", body: "82.5% fills exactly 82.5%" },
+  { icon: ChartSpline, title: "Graph Curve Bend", body: "Grab the curve, shape it your way" },
+  { icon: Crosshair, title: "Whole-Video Tracking", body: "Save follows every screen" },
+  { icon: AudioLines, title: "Original Audio", body: "Your sound stays untouched" },
 ];
 const features = [
-  { icon: ScanText, title: "AI Text Detection", body: "AI scans a clear frame and finds the visible text, numbers and percentages for you.", demo: <div className="feat-demo"><span className="detect-box">Balance: $12,580</span></div> },
-  { icon: Replace, title: "Text & Number Replacement", body: "Replace names, balances, statistics and labels in place, in the same style.", demo: <div className="feat-demo"><span className="chip-old">India</span><ArrowRight className="size-4 text-primary" /><span className="chip-new">United States</span></div> },
-  { icon: Percent, title: "Percentage Replacement", body: "Update percentage values anywhere they appear in your recording.", demo: <div className="feat-demo"><span className="chip-old">74.8%</span><ArrowRight className="size-4 text-primary" /><span className="chip-new">82.5%</span></div> },
-  { icon: BarChart3, title: "Progress Bar Editing", body: "The bar fill and colour are rebuilt to match your new percentage value.", demo: <div className="w-full"><div className="mb-2 flex justify-between text-sm font-bold"><span className="text-muted-foreground line-through">74.8%</span><span className="text-primary">82.5%</span></div><div className="demo-bar"><div className="demo-bar-fill" style={{ width: "82.5%" }} /></div></div> },
-  { icon: Radar, title: "Whole-Video Text Tracking", body: "Repeated text is tracked and updated everywhere, including scrolling content.", demo: <div className="feat-demo"><Crosshair className="size-8 text-primary float-soft" /><span className="text-sm font-semibold">Tracked on every screen</span></div> },
-  { icon: Volume2, title: "Original Audio Preservation", body: "Your voice and sound stay untouched while the visuals are edited.", demo: <div className="feat-demo"><span className="wave" aria-hidden="true">{[10,18,26,14,22,30,16,24,12,20].map((h,i)=><i key={i} style={{height:h}} />)}</span></div> },
-  { icon: Clapperboard, title: "High-Quality MP4 Export", body: "Export your edited recording as an MP4, free to re-export the same upload.", demo: <div className="feat-demo"><span className="mp4-badge"><Film className="size-4" /> MP4</span><span className="text-sm font-semibold">Ready to share</span></div> },
-  { icon: MonitorSmartphone, title: "Mobile & Desktop Compatibility", body: "Edit from your phone or computer — rendering happens on your device.", demo: <div className="feat-demo"><span className="device-chip"><MonitorSmartphone className="size-5" /> Phone + Desktop</span></div> },
+  { icon: ScanText, title: "AI Text Detection", body: "Pause on a clear frame and press Detect text. AI finds every word, number and percentage and outlines it right on the video.", demo: <div className="feat-demo"><span className="detect-box">Balance: $12,580</span></div> },
+  { icon: MousePointerClick, title: "Direct Tap Text Replace", body: "No side list, no searching, no numbering. Tap the text on the video, type the new value in the popup beside it, adjust size if you want, and tap the next one.", demo: <div className="feat-demo"><span className="chip-old">India</span><ArrowRight className="size-4 text-primary" /><span className="chip-new">United States</span></div> },
+  { icon: Percent, title: "Percentage = Bar Length", body: "Type a percentage and the bar becomes exactly that long — 82.5% fills 82.5% of the track, in preview, Save and export. The percentage text and bar stay in sync.", demo: <div className="w-full"><div className="mb-2 flex justify-between text-sm font-bold"><span className="text-muted-foreground line-through">74.8%</span><span className="text-primary">82.5%</span></div><div className="demo-bar"><div className="demo-bar-fill" style={{ width: "82.5%" }} /></div></div> },
+  { icon: BarChart3, title: "Bar Blur, Dark & Thickness", body: "Tap the bar itself for its own options: Blur, Dark / Brightness, Thickness (thick or thin) and Left / Right / Up / Down. Drag it, or pinch to change thickness.", demo: <div className="feat-demo"><span className="mini-chip">Blur</span><span className="mini-chip">Dark</span><span className="mini-chip">Thickness</span></div> },
+  { icon: ChartSpline, title: "Graph Curve Bend", body: "Click the graph curve, grab the existing line and drag it any way — up, down, left or right. The dotted curve bends too, and the whole graph can shift. No new points, no new graph.", demo: <svg className="graph-demo" viewBox="0 0 220 72" role="img" aria-label="Pink graph curve bent upward with a dotted curve"><path d="M6 14 C50 16 70 44 112 46 C150 48 168 44 214 42" fill="none" stroke="#9CA3AF" strokeWidth="3" strokeDasharray="2 7" strokeLinecap="round" /><path d="M6 58 C46 62 66 58 96 40 C128 20 160 12 214 10" fill="none" stroke="#E879F9" strokeWidth="4" strokeLinecap="round" /><circle cx="214" cy="10" r="5" fill="#E879F9" /></svg> },
+  { icon: Radar, title: "Save Tracks the Whole Video", body: "Edit everything first, then press Save once. Replacements follow scrolling, sliding, tab changes and reappearing text across the full recording.", demo: <div className="feat-demo"><Crosshair className="size-8 text-primary float-soft" /><span className="text-sm font-semibold">Tracked on every screen</span></div> },
+  { icon: Volume2, title: "Original Audio & MP4 Export", body: "Your voice and sound stay untouched. Export renders a high-quality MP4, and re-exports of the same upload are always free.", demo: <div className="feat-demo"><span className="wave" aria-hidden="true">{[10,18,26,14,22,30,16,24,12,20].map((h,i)=><i key={i} style={{height:h}} />)}</span><span className="mp4-badge"><Film className="size-4" /> MP4</span></div> },
+  { icon: ShieldCheckIcon, title: "Private, Phone & Desktop", body: "Editing, tracking and export run in your browser — only one still frame is sent to AI to read the text. Works on phone and computer.", demo: <div className="feat-demo"><span className="device-chip"><MonitorSmartphone className="size-5" /> Phone + Desktop</span></div> },
 ];
 const steps = [
-  { icon: Upload, title: "Upload", body: "Upload your screen recording (MP4, MOV, etc.)." },
-  { icon: ScanText, title: "Detect", body: "AI finds the text, numbers, percentages and progress bars." },
-  { icon: PencilLine, title: "Replace", body: "Add what you want to change (e.g., India → United States)." },
-  { icon: Save, title: "Track", body: "We update it everywhere in the video, even scrolling & reappearing." },
-  { icon: Download, title: "Export", body: "Get your edited video in MP4 with the original audio & same look." },
+  { icon: Upload, title: "Upload", body: "Create a free account, add funds to your wallet, then upload your recording (MP4, MOV and more). One upload costs $1." },
+  { icon: ScanText, title: "Detect text", body: "Pause where the text is clear and press Detect text. AI outlines every word, number and percentage on the video." },
+  { icon: MousePointerClick, title: "Tap & edit", body: "Tap text to replace it, tap a bar for percentage, blur, dark and thickness, or grab a graph curve and bend it your way." },
+  { icon: Save, title: "Save", body: "Press Save once. Every edit is tracked through the whole video — scrolling, sliding and reappearing text included." },
+  { icon: Download, title: "Export free", body: "Export your MP4 with the original audio. Re-exports and repeat downloads of the same upload cost nothing." },
 ];
 const faqs = [
-  ["How does AI text editing work?", "Create an account and upload your video. Pause on a clear frame, click Detect text, type your replacements and click Save. When saving finishes, export and download your MP4."],
+  ["How does editing work?", "Create a free account, add funds to your wallet and upload your recording ($1). Pause on a clear frame, press Detect text, then tap any text on the video and type the replacement right there. Press Save once so edits follow the whole video, then export your MP4 free."],
+  ["Is there a side list or search for text?", "No. After Detect text, every word gets a faint outline on the video itself. Tap the text you want, edit it in the small popup beside it, then tap the next one. No list, no searching, no numbering."],
+  ["How do percentage bars work?", "Type a percentage and the bar becomes exactly that long — 82.5% fills 82.5% of the bar, in preview, Save and export. Tap the bar itself for Blur, Dark / Brightness, Thickness and Left / Right / Up / Down options."],
+  ["Can I edit a graph curve?", "Yes. Click Edit graph or tap the curve itself, then grab the existing line and drag it up, down, left or right — the same curve bends, nothing new is added. The dotted curve bends too, and you can shift the whole graph. Save once and the bent curve follows the whole video."],
   ["Does editing affect my original audio?", "No. Your original audio is preserved in the exported MP4."],
-  ["Can repeated text be replaced?", "Yes. Save scans the recording and tracks the selected text wherever it is visible, including scrolling and reappearing text. Keep the editor open until it finishes and check the preview before exporting."],
-  ["Which video formats are supported?", "Any common video format (MP4, MOV, WebM, MKV and more). If your browser can't play it directly, it's converted to MP4 on your device. Export is MP4."],
-  ["Is there a subscription?", "No. Creating an account is free and each uploaded video costs $1 after preparation, paid from your wallet. There are no free video credits and no recurring charges."],
-  ["Can I export multiple times?", "Yes. Exports and repeat downloads of the same upload are free and do not cost extra."],
-  ["Is my uploaded video secure?", "Video editing and rendering happen on your device. The screenshot you select for AI text detection is sent for analysis; the full video is not uploaded for editing."],
+  ["Can repeated or scrolling text be replaced?", "Yes. Save scans the recording and tracks each edit wherever it is visible, including scrolling, sliding, tab changes and reappearing text. Keep the editor open until Save finishes and check the preview before exporting."],
+  ["Which video formats are supported?", "Any common video format (MP4, MOV, WebM, MKV and more). If your browser can't play it directly, it's converted to MP4 on your device when supported. Export is MP4."],
+  ["How much does it cost?", "Creating an account is free. Add funds to your wallet, then each uploaded video costs $1 after preparation. There is no subscription, no recurring charge and no free video credits. Exports and repeat downloads of the same upload are free."],
+  ["Is my uploaded video secure?", "Video editing, tracking and export happen in your browser. Only a single still frame is sent to the AI to read the text; the full video is not uploaded for editing."],
+  ["Does it work on my phone?", "Yes. The editor works on phone and desktop — on a phone you tap the text, bar or curve directly with your finger, and rendering happens on your device."],
 ];
 
 function Landing() {
@@ -70,15 +73,15 @@ function Landing() {
       <div className="hero-mesh" aria-hidden="true" /><div className="hero-grid" aria-hidden="true" /><div className="blob blob-a" aria-hidden="true" /><div className="blob blob-b" aria-hidden="true" /><div className="hero-mask" aria-hidden="true" />
       <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 pb-16 pt-12 sm:px-8 lg:grid-cols-2 lg:pb-24 lg:pt-20">
         <div className="reveal">
-          <p className="hero-badge"><Sparkles className="size-4" /> AI-Powered Screen Recording Editor</p>
+          <p className="hero-badge"><Sparkles className="size-4" /> Tap-to-Edit AI Screen Recording Editor</p>
           <h1 className="mt-6 font-display text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-5xl xl:text-6xl">Your Screen Recording.<br /><span className="grad-text">Perfected with AI.</span></h1>
-          <p className="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">Replace text, numbers and percentages directly inside your screen recordings. Preserve the original appearance, movement and audio.</p>
+          <p className="mt-6 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">Detect the text, tap it right on the video and type the change. Sync percentage bars, bend graph curves, then Save once — every edit follows the whole recording, with your original audio.</p>
           <div className="hero-ctas mt-9 flex flex-wrap gap-4">
             <Button asChild size="lg" className="cta-primary"><Link to="/editor">Start Editing Now <ArrowRight className="size-4" /></Link></Button>
             <Button asChild variant="outline" size="lg" className="cta-ghost"><a href="#demo"><Play className="size-4" /> Watch Product Demo</a></Button>
           </div>
           <ul className="hero-chips mt-9 text-sm font-semibold">
-            {[{icon:CircleDollarSign,t:"$1 Per Upload"},{icon:InfinityIcon,t:"Free Exports"},{icon:AudioLines,t:"Original Audio"},{icon:Crosshair,t:"Whole-Video Tracking"}].map(x => <li key={x.t} className="trust-item"><x.icon className="size-4" />{x.t}</li>)}
+            {[{icon:CircleDollarSign,t:"$1 Per Upload"},{icon:MousePointerClick,t:"Tap to Edit"},{icon:ChartSpline,t:"Graph Curve Bend"},{icon:InfinityIcon,t:"Free Exports"}].map(x => <li key={x.t} className="trust-item"><x.icon className="size-4" />{x.t}</li>)}
           </ul>
         </div>
         <div className="reveal"><HeroEditor /></div>
@@ -111,7 +114,7 @@ function Landing() {
             <span className="compare-tag compare-tag-new"><Sparkles className="size-4" /> With Screen Recording Editor AI</span>
             <h3 className="mt-5 text-2xl font-extrabold">Replace it in place</h3>
             <ul className="compare-list">
-              {["AI detects the text, numbers and percentages for you","Type the replacement — style and position stay original","Tracking updates every occurrence across the whole video","Export MP4 with the original audio, free re-exports"].map(t => <li key={t}><Check className="size-5 shrink-0 text-emerald-500" />{t}</li>)}
+              {["AI outlines every word, number and percentage on the video","Tap the text and type — style, size and position stay original","Bars sync to the percentage; graph curves bend by hand","Save tracks it all, export MP4 free with original audio"].map(t => <li key={t}><Check className="size-5 shrink-0 text-emerald-500" />{t}</li>)}
             </ul>
             <Button asChild size="lg" className="cta-primary mt-8">{start("Start Editing Now")}</Button>
           </article>
@@ -127,7 +130,7 @@ function Landing() {
             <p className="eyebrow">Features</p>
             <h2 className="section-title mt-4">Powerful Features for <span className="grad-text">Screen Editors</span></h2>
           </div>
-          <p className="features-head-copy text-lg text-muted-foreground">Everything you need to update a recording without recording it again — detection, replacement, tracking and export in one editor.</p>
+          <p className="features-head-copy text-lg text-muted-foreground">Tap-to-edit text, percentage bars that sync themselves, graph curves you bend by hand — detection, editing, tracking and export in one editor.</p>
         </div>
         <div className="mt-12 grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
           {features.map(f => <article key={f.title} className="feature-card reveal">
@@ -165,9 +168,9 @@ function Landing() {
         <div className="reveal">
           <p className="eyebrow">Examples</p>
           <h2 className="section-title mt-4">See a replacement <span className="grad-text">before & after</span></h2>
-          <p className="mt-5 text-lg leading-8 text-muted-foreground">This is a sample preview of how an edit looks — balances, country names, percentages and bars updated in place, in the same position and style.</p>
+          <p className="mt-5 text-lg leading-8 text-muted-foreground">This is a sample preview of how an edit looks — tap a country name, balance or percentage and it updates in place, bar included, in the same position and style.</p>
           <ul className="mt-8 grid gap-3 text-base sm:grid-cols-2">
-            {["AI text detection", "Background preserved", "Original text size & colour", "Percentage bar matching", "Scrolling text tracking", "Original audio"].map(t => <li key={t} className="flex items-center gap-2.5"><Check className="size-5 shrink-0 rounded-full bg-primary p-1 text-primary-foreground" />{t}</li>)}
+            {["Direct tap editing, no side list", "Percentage = exact bar length", "Graph & dotted curve bend", "Original size, colour & style", "Scrolling text tracking", "Original audio"].map(t => <li key={t} className="flex items-center gap-2.5"><Check className="size-5 shrink-0 rounded-full bg-primary p-1 text-primary-foreground" />{t}</li>)}
           </ul>
           <Button asChild size="lg" className="cta-primary mt-10">{start("Try it on your video")}</Button>
         </div>
@@ -185,7 +188,7 @@ function Landing() {
             <span className="pb-3 text-2xl font-extrabold">per upload</span>
           </div>
           <ul className="mt-8 space-y-4 text-base">
-            {["Pay only $1 for each video upload", "Free exports — export as many times as you want", "MP4 output with original audio", "No subscription or recurring charges"].map(t => <li key={t} className="flex items-center gap-3"><Check className="size-5 shrink-0 text-success" />{t}</li>)}
+            {["Free account — add funds to your wallet when you need them", "Pay only $1 for each video upload, charged after preparation", "Tap-edit text, bars and graph curves, then Save once", "Free exports and re-exports of the same upload", "MP4 output with original audio, no subscription"].map(t => <li key={t} className="flex items-center gap-3"><Check className="size-5 shrink-0 text-success" />{t}</li>)}
           </ul>
           <Button asChild size="lg" className="cta-primary mt-10">{start("Start Editing for $1")}</Button>
           <p className="mt-4 text-sm text-muted-foreground">Free signup. $1 per upload from your wallet. No free video credits.</p>
@@ -210,7 +213,7 @@ function Landing() {
       <div className="final-cta reveal mx-auto max-w-6xl">
         <p className="eyebrow justify-center text-white/80"><Video className="size-4" /> Ready when you are</p>
         <h2 className="final-cta-title mx-auto mt-4 max-w-3xl text-3xl font-extrabold leading-tight sm:text-4xl">Your next recording deserves a perfect edit.</h2>
-        <p className="final-cta-copy mx-auto mt-4 max-w-2xl text-white/85">Upload once, replace anything, export free as many times as you want — for just $1.</p>
+        <p className="final-cta-copy mx-auto mt-4 max-w-2xl text-white/85">Upload once, tap-edit text, bars and graph curves, export free as many times as you want — for just $1.</p>
         <Button asChild size="lg" className="cta-white mt-9">{start("Start Editing for $1")}</Button>
       </div>
     </section>
@@ -221,7 +224,7 @@ function Landing() {
         <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.8fr_1fr_1fr_1fr]">
           <div>
             <BrandLogo />
-            <p className="mt-5 max-w-xs leading-7 text-muted-foreground">AI Video Editing for Everyone. Make the words in your screen recording say exactly what you need.</p>
+            <p className="mt-5 max-w-xs leading-7 text-muted-foreground">Tap-to-edit AI for screen recordings. Make the words, bars and graph curves say exactly what you need.</p>
             <p className="mt-5 flex items-center gap-2 text-sm text-muted-foreground"><Lock className="size-4" /> Video editing stays on your device.</p>
           </div>
           <nav aria-label="Product"><h3 className="footer-h">Product</h3><div className="footer-links">
@@ -286,9 +289,10 @@ function HeroEditor() {
       </div>
       <div className="editor-body">
         <div className="editor-side" aria-hidden="true">
-          <span className="side-active"><Type className="size-4" /> Text Replace</span>
+          <span className="side-active"><MousePointerClick className="size-4" /> Tap to Edit</span>
           <span className="side-extra"><ScanText className="size-4" /> Detect Text</span>
-          <span><Percent className="size-4" /> Progress</span>
+          <span><Percent className="size-4" /> Bar & %</span>
+          <span><ChartSpline className="size-4" /> Graph Bend</span>
           <span><Crosshair className="size-4" /> Tracking</span>
           <span className="side-audio"><Volume2 className="size-4" /> Audio</span>
           <span className="side-extra"><Save className="size-4" /> Save</span>
@@ -302,8 +306,9 @@ function HeroEditor() {
             {pane("After", afterRows, "Balance: $64,920", true)}
           </div>
           <div className="replace-panel" aria-hidden="true">
-            <div className="replace-row"><span className="replace-label"><Type className="size-3.5" /> Text</span><span className="replace-field">India</span><ArrowRight className="size-4 shrink-0 text-primary" /><span className="replace-field replace-field-new">United States</span><span className="replace-ok"><Check className="size-3.5" /> Applied</span></div>
-            <div className="replace-row"><span className="replace-label"><Percent className="size-3.5" /> Value</span><span className="replace-field">74.8%</span><span className="pct-slider"><i /></span><span className="replace-field replace-field-new">82.5%</span></div>
+            <div className="replace-row"><span className="replace-label"><MousePointerClick className="size-3.5" /> Tap text</span><span className="replace-field">India</span><ArrowRight className="size-4 shrink-0 text-primary" /><span className="replace-field replace-field-new">United States</span><span className="replace-ok"><Check className="size-3.5" /> Applied</span></div>
+            <div className="replace-row"><span className="replace-label"><Percent className="size-3.5" /> Bar %</span><span className="replace-field">74.8%</span><span className="pct-slider"><i /></span><span className="replace-field replace-field-new">82.5%</span></div>
+            <div className="replace-row"><span className="replace-label"><ChartSpline className="size-3.5" /> Graph</span><svg className="graph-demo graph-demo-sm" viewBox="0 0 220 72" aria-hidden="true"><path d="M6 14 C50 16 70 44 112 46 C150 48 168 44 214 42" fill="none" stroke="#9CA3AF" strokeWidth="3" strokeDasharray="2 7" strokeLinecap="round" /><path d="M6 58 C46 62 66 58 96 40 C128 20 160 12 214 10" fill="none" stroke="#E879F9" strokeWidth="4" strokeLinecap="round" /></svg><span className="replace-ok"><Check className="size-3.5" /> Bent</span></div>
           </div>
           <div className="mock-progress">
             <div className="mb-1.5 flex justify-between text-xs font-bold"><span className="text-muted-foreground">Progress bar</span><span className="text-primary">82.5%</span></div>

@@ -30,7 +30,7 @@ export const Route = createFileRoute("/editor")({
   head: () => ({
     meta: [
       { title: `${APP_NAME} — Screen recording text editor` },
-      { name: "description", content: "Upload a screen recording, let AI detect the text, type replacements and download the edited video." },
+      { name: "description", content: "Upload a screen recording, detect text with AI, tap to edit text, bars and graph curves, save and download the edited video." },
       { property: "og:title", content: `${APP_NAME} — Screen recording text editor` },
       { property: "og:description", content: "Detect text in a video, replace it in place and download the result." },
       { property: "og:type", content: "website" },
@@ -519,7 +519,7 @@ function Index() {
           <div className="w-full space-y-2 text-left">
             <p className="text-sm font-medium text-primary">Your studio</p>
             <h1 className="font-display text-3xl font-semibold sm:text-4xl">Upload your video</h1>
-            <p className="text-sm leading-6 text-muted-foreground">Choose your recording below. You'll detect the text, type your changes, then save and download.</p>
+            <p className="text-sm leading-6 text-muted-foreground">Choose your recording below. Detect the text, tap anything on the video to edit it — text, percentage bars and graph curves — then Save once and export free.</p>
           </div>
           <EditorWorkflow step={0} hint="Choose a recording, then confirm the $1 upload charge. Editing, export and downloads are included." />
           <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); chooseFile(e.dataTransfer.files[0]); }} className="editor-dropzone w-full px-5 py-10 sm:py-14">
@@ -531,6 +531,12 @@ function Index() {
               {err && <p role="alert" className="break-words text-sm text-destructive">{err}</p>}
             </div>
           </div>
+          <ol className="upload-how" aria-label="How editing works">
+            <li><ScanText className="size-5" /><strong>Detect text</strong><span>Pause on clear text, AI outlines it all</span></li>
+            <li><MousePointerClick className="size-5" /><strong>Tap &amp; edit</strong><span>Text, bars and graph curves, right on the video</span></li>
+            <li><Save className="size-5" /><strong>Save once</strong><span>Edits follow the whole recording</span></li>
+            <li><Download className="size-5" /><strong>Export free</strong><span>MP4 with your original audio</span></li>
+          </ol>
           <p className="flex flex-wrap items-center justify-center gap-2 text-sm font-semibold"><Wallet className="size-4 text-primary" />$1 per upload <span className="text-success">· Export & downloads free</span></p>
           <div className="flex flex-wrap justify-center gap-3"><Button asChild variant="outline" className="editor-tool-btn h-11"><Link to="/guide">Read the step-by-step guide</Link></Button><Button asChild variant="ghost" className="editor-tool-btn h-11"><Link to="/wallet">Check wallet & add funds</Link></Button></div>
         </section>

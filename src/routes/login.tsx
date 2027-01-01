@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Mail, KeyRound, ArrowRight, Eye, EyeOff, ArrowLeft, Check, Sparkles, ShieldCheck, Zap, Type, Crosshair, AudioLines } from "lucide-react";
+import { Loader2, Mail, KeyRound, ArrowRight, Eye, EyeOff, ArrowLeft, Check, Sparkles, ShieldCheck, Zap, MousePointerClick, ChartSpline, Crosshair } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BrandLogo } from "@/components/brand-logo";
@@ -61,9 +61,9 @@ function LoginPage() {
     });
   }
   const features = [
-    { icon: Type, title: "AI text replacement", text: "Detect and replace text, numbers and percentages in place." },
-    { icon: Crosshair, title: "Whole-video tracking", text: "Every repeat, scroll and reappearance updated automatically." },
-    { icon: AudioLines, title: "Original audio kept", text: "Same movement, same sound — exported in high-quality MP4." },
+    { icon: MousePointerClick, title: "Tap-to-edit text & bars", text: "Detect, then tap any text or bar on the video and edit it right there." },
+    { icon: ChartSpline, title: "Graph curve bend", text: "Grab the existing curve — dotted too — and shape it exactly your way." },
+    { icon: Crosshair, title: "Save tracks the whole video", text: "Scrolling, sliding and reappearing text updated in one Save. Original audio kept." },
   ];
   return <main className="login-shell min-h-screen text-foreground">
     <div className="login-glow" aria-hidden="true" />
@@ -77,7 +77,7 @@ function LoginPage() {
         <div className="relative">
           <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[0.7rem] font-bold uppercase tracking-[0.14em] ring-1 ring-white/25"><Sparkles className="size-3.5" />AI screen recording editor</p>
           <h2 className="mt-5 max-w-md text-3xl font-extrabold leading-[1.12] tracking-tight sm:text-4xl">Your Screen Recording. <span className="login-grad-text">Perfected with AI.</span></h2>
-          <p className="mt-4 max-w-md text-sm leading-6 text-white/80 sm:text-base">Replace text, numbers and percentages directly inside your recordings — no re-recording, no complicated editing.</p>
+          <p className="mt-4 max-w-md text-sm leading-6 text-white/80 sm:text-base">Tap text, percentage bars and graph curves directly inside your recordings — no re-recording, no complicated editing.</p>
           <ul className="mt-8 space-y-4">
             {features.map(f => <li key={f.title} className="flex gap-3.5">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25"><f.icon className="size-5" /></span>
@@ -90,7 +90,7 @@ function LoginPage() {
               <div className="flex items-center gap-3"><span className="w-24 shrink-0">United States</span><span className="login-bar"><span style={{ width: "82.5%" }} /></span><span>82.5%</span></div>
               <div className="flex items-center gap-3 text-white/75"><span className="w-24 shrink-0">Bangladesh</span><span className="login-bar"><span style={{ width: "64%" }} /></span><span>64.0%</span></div>
             </div>
-            <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300"><Check className="size-3.5" />Text replaced · India → United States</p>
+            <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-300"><Check className="size-3.5" />Tap-edited · India → United States · bar synced to 82.5%</p>
           </div>
           <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-xs font-bold text-white/85">
             <span className="inline-flex items-center gap-1.5"><Zap className="size-3.5" />$1 per upload</span>

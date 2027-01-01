@@ -759,3 +759,36 @@ header .h-9.w-9{ height:2.5rem; width:2.5rem; border-radius:.65rem; }
   .auth-preview .editor-body{ grid-template-columns:minmax(0,1fr); }
 }
 .auth-preview,.auth-card{ min-width:0; max-width:100%; }
+
+/* ===== UI ultra polish 2027-01-02: one design system, tap-edit flow ===== */
+html{ scroll-behavior:smooth; }
+body{ overflow-x:clip; }
+::selection{ background:#DDD6FE; color:#4C1D95; }
+:focus-visible{ outline:2px solid #7C3AED; outline-offset:2px; }
+/* New feature demos: bar options chips + graph curve */
+.mini-chip{ display:inline-flex; align-items:center; min-height:2.25rem; padding:.45rem .8rem; border:1px solid #DDD6FE; border-radius:9999px; background:#F5F0FF; color:#5B21B6; font-size:.82rem; font-weight:800; }
+.graph-demo{ width:100%; max-width:15rem; height:auto; }
+.graph-demo-sm{ max-width:9.5rem; flex:1; min-width:0; }
+.feature-visual{ background:linear-gradient(135deg,#FAF9FF,#F3EFFF); border:1px solid #EAE6F5; border-radius:.95rem; padding:.9rem 1rem; }
+.feature-card{ transition:transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+.feature-card:hover{ transform:translateY(-4px); border-color:#C4B5FD; box-shadow:0 26px 48px -34px rgb(76 29 149/.55); }
+.step-card{ transition:transform .25s ease, box-shadow .25s ease; }
+.step-card:hover{ transform:translateY(-3px); box-shadow:0 24px 44px -34px rgb(76 29 149/.5); }
+/* Guide quick-jump chips */
+.guide-jump-chip{ display:inline-flex; align-items:center; gap:.45rem; min-height:2.5rem; padding:.45rem .85rem; border:1px solid #E4DEFB; border-radius:9999px; background:#fff; color:#4C1D95; font-size:.82rem; font-weight:700; box-shadow:0 10px 24px -20px rgb(76 29 149/.5); }
+.guide-jump-chip span{ display:grid; place-items:center; width:1.35rem; height:1.35rem; border-radius:9999px; background:#EDE9FE; color:#6D28D9; font-size:.72rem; font-weight:800; }
+.guide-jump-chip:hover{ border-color:#C4B5FD; background:#FAF9FF; }
+/* Editor upload: how-it-works strip */
+.upload-how{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; width:100%; max-width:44rem; text-align:left; }
+@media (min-width:768px){ .upload-how{ grid-template-columns:repeat(4,minmax(0,1fr)); } }
+.upload-how li{ display:flex; flex-direction:column; gap:.3rem; padding:.85rem .9rem; border:1px solid #EAE6F5; border-radius:.95rem; background:#fff; }
+.upload-how li svg{ color:#6D28D9; }
+.upload-how strong{ font-size:.88rem; }
+.upload-how span{ font-size:.78rem; line-height:1.45; color:var(--muted-foreground); }
+/* Wallet billing steps */
+.wallet-how{ margin-top:1.2rem; display:grid; gap:.55rem; }
+.wallet-how li{ display:flex; align-items:center; gap:.7rem; padding:.65rem .85rem; border:1px solid #EAE6F5; border-radius:.85rem; background:#FAF9FF; font-size:.88rem; font-weight:600; }
+.wallet-how li span{ display:grid; place-items:center; width:1.6rem; height:1.6rem; flex-shrink:0; border-radius:9999px; background:#EDE9FE; color:#6D28D9; font-size:.78rem; font-weight:800; }
+/* Editor popups + checklist consistency */
+.editor-checklist li{ line-height:1.55; }
+@media (prefers-reduced-motion:reduce){ html{ scroll-behavior:auto; } .feature-card,.step-card{ transition:none; } .feature-card:hover,.step-card:hover{ transform:none; } }
