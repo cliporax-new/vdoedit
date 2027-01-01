@@ -29,6 +29,11 @@ export type Edit = {
   bar?: Bar | undefined;
   barOn?: boolean;
   barAdjustments?: BarAdjustments;
+  /** User size adjustment from the inline editor; 1 (or absent) keeps the original letter height. */
+  textScale?: number;
+  /** User position nudge in source-frame fractions; absent/0 keeps the detected spot. */
+  offsetX?: number;
+  offsetY?: number;
   /** Key of an uploaded picture that covers this area instead of text (see editImages). */
   image?: string;
   /** Position and zoom within the selected picture area; never changes its tracking geometry. */
@@ -689,6 +694,13 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
       size *= sizeFactor;
       inkW *= scaleX * sizeFactor; leftBearing *= scaleX * sizeFactor;
     }
+    // Inline-editor size/position adjustment, applied after the automatic
+    // fit so 100% with no nudge renders exactly as before. The erase patch,
+    // bar and status icon stay on the detected spot; only the drawn
+    // replacement moves/grows, on the original baseline.
+    const textScale = Math.min(2, Math.max(0.5, e.textScale ?? 1));
+    if (textScale !== 1) { size *= textScale; inkW *= textScale; leftBearing *= textScale; }
+    const drawBaseline = baseline + (e.offsetY ?? 0) * H;
     ctx.font = `${weight} ${size}px ${FONT}`;
     ctx.fillStyle = e.fg;
     ctx.textBaseline = "alphabetic";
@@ -698,15 +710,15 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
     // from it — snapping the origin shifted the right edge by up to .25 px
     // (the 880.21 vs 880 px failure) and the value drifted off its column.
     const snap = (v: number) => Math.round(v * 2) / 2;
-    const originX = rightAligned ? snap(e.x * W + bw) - inkW + leftBearing : snap(e.x * W + leftBearing);
+    const originX = (rightAligned ? snap(e.x * W + bw) - inkW + leftBearing : snap(e.x * W + leftBearing)) + (e.offsetX ?? 0) * W;
     if (scaleX < 0.999 && typeof ctx.save === "function" && typeof ctx.translate === "function") {
       ctx.save();
       ctx.translate(originX, 0);
       ctx.scale(scaleX, 1);
-      ctx.fillText(e.replacement, 0, snap(baseline));
+      ctx.fillText(e.replacement, 0, snap(drawBaseline));
       ctx.restore();
     } else {
-      ctx.fillText(e.replacement, originX, snap(baseline));
+      ctx.fillText(e.replacement, originX, snap(drawBaseline));
     }
   }
 }
