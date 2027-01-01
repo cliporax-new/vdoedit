@@ -364,3 +364,157 @@ describe("Ghost erase, dotted curve, whole-graph move (Emma's screenshot)", () =
     expect(dashes[0]![0]).toBeGreaterThan(3);
   });
 });
+
+/**
+ * Emma's exact frame (2027-01-01 screenshot): Reel insights, pink retention
+ * curve on top (100/50/0 labels, 0:00-0:33), "Top sources of views" with
+ * five purple percentage bars below. Whole-frame detection with no hint
+ * used to pick the thick Reels-tab bar as the "graph" (green box around
+ * label+bar) and open graph-bend on it.
+ */
+function reelInsightsFrame(withCurve = true, withBars = true) {
+  const w = 368, h = 816;
+  const data = new Uint8ClampedArray(w * h * 4);
+  const set = (x: number, y: number, r: number, g: number, b: number) => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return;
+    const i = (y * w + x) * 4;
+    data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
+  };
+  for (let i = 0; i < w * h; i++) data[i * 4 + 3] = 255;
+  const textBlock = (x: number, y: number, len: number) => {
+    for (let yy = y; yy < y + 9; yy++) for (let xx = x; xx < x + len; xx += 6)
+      for (let dx = 0; dx < 4; dx++) set(xx + dx, yy, 225, 225, 225);
+  };
+  if (withCurve) {
+    for (const ly of [492, 522, 552]) textBlock(14, ly, 34); // 100% / 50% / 0%
+    for (const gy of [496, 526, 556]) for (let x = 58; x < 352; x++) set(x, gy, 42, 42, 42);
+    const curveY = (x: number) => 498 + 52 * (1 - Math.exp(-3.4 * Math.max(0, (x - 62) / 286)));
+    for (let x = 62; x < 350; x++) {
+      const cy = curveY(x);
+      for (let dy = -5; dy <= 5; dy++) set(x, Math.round(cy + dy), 58, 14, 72); // dark shade
+      for (let dy = -2; dy <= 2; dy++) set(x, Math.round(cy + dy), 232, 64, 160); // pink core
+    }
+    textBlock(62, 562, 26); textBlock(322, 562, 26); // 0:00 / 0:33
+  }
+  const barRows = [
+    { label: 606, fill: 0.763 }, { label: 646, fill: 0.174 }, { label: 686, fill: 0.049 },
+    { label: 726, fill: 0.006 }, { label: 766, fill: 0.001 },
+  ];
+  if (withBars) {
+    textBlock(14, 584, 130); // Top sources of views
+    for (const row of barRows) {
+      textBlock(14, row.label, 62); // row label
+      textBlock(318, row.label + 14, 38); // percentage text
+      const barY = row.label + 18;
+      for (let x = 14; x < 306; x++) for (let dy = 0; dy < 5; dy++) set(x, barY + dy, 52, 52, 58); // track
+      const fillEnd = 14 + Math.round(292 * row.fill);
+      // Thick purple fill — thicker than the curve, like the real recording.
+      for (let x = 14; x < fillEnd; x++) for (let dy = -1; dy < 6; dy++) set(x, barY + dy, 168, 62, 230);
+    }
+  }
+  return { data, w, h, barRows };
+}
+
+describe("Graph vs percentage bars in one frame (Emma's Reel insights screenshot)", () => {
+  it("Edit graph finds the retention curve, never the Reels-tab bar", () => {
+    const { data, w, h } = reelInsightsFrame();
+    const found = findGraphCurves(data, w, h); // no axis-label hint
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    const solid = found.find(f => f.graph.kind === "solid")!;
+    expect(solid).toBeTruthy();
+    // Box sits on the graph (y ~0.58-0.70 of frame), not on the bars below.
+    expect(solid.box.y).toBeGreaterThan(0.5);
+    expect(solid.box.y + solid.box.h).toBeLessThan(0.74);
+    const frameYs = solid.graph.points.map(p => solid.box.y + p.y * solid.box.h);
+    expect(Math.min(...frameYs)).toBeGreaterThan(0.55);
+    expect(Math.max(...frameYs)).toBeLessThan(0.72);
+    // Curve really travels down; a bar would be flat.
+    expect(Math.max(...frameYs) - Math.min(...frameYs)).toBeGreaterThan(0.04);
+    // With the axis-label hint the same curve is found.
+    const hinted = findGraphCurves(data, w, h, { x: 0.02, y: 0.58, w: 0.98, h: 0.13 });
+    expect(hinted.find(f => f.graph.kind === "solid")).toBeTruthy();
+  });
+
+  it("a frame with only percentage bars has no graph curve", () => {
+    const { data, w, h } = reelInsightsFrame(false, true);
+    expect(detectGraphCurve(data, w, h)).toBeNull();
+    expect(findGraphCurves(data, w, h)).toEqual([]);
+  });
+
+  it("a frame with only the graph still finds the curve", () => {
+    const { data, w, h } = reelInsightsFrame(true, false);
+    const found = findGraphCurves(data, w, h);
+    expect(found.find(f => f.graph.kind === "solid")).toBeTruthy();
+  });
+
+  it("bar click opens the bar, curve click bends the curve, text click edits text", async () => {
+    const { hitInlineOrGraph, inlineBarBoxes, popupViewportClamp } = await import("../lib/inline-edit");
+    const { graphSelectionBounds, shiftGraphCurve: shift } = await import("../lib/graph-edit");
+    const { data, w, h } = reelInsightsFrame();
+    const found = findGraphCurves(data, w, h);
+    const solid = found.find(f => f.graph.kind === "solid")!;
+    const graphEdit: Edit = {
+      id: "graph", original: "Graph curve", replacement: "",
+      x: solid.box.x, y: solid.box.y, w: solid.box.w, h: solid.box.h,
+      start: 0, end: 30, t0: 5, bg: solid.graph.bg, fg: solid.graph.color,
+      bold: false, enabled: true, graph: solid.graph,
+    };
+    // Percentage edit whose bar is the Reels-tab row (bar below its label).
+    const barEdit: Edit = {
+      id: "pct", original: "76.3%", replacement: "76.3%",
+      x: 0.86, y: 620 / h, w: 0.11, h: 12 / h, start: 0, end: 30, t0: 5,
+      bg: "#000000", fg: "#ffffff", bold: false, enabled: true, barOn: true,
+      bar: { dx0: 14 / w - 0.86, dx1: 306 / w - 0.86, dy: 624 / h - 620 / h, h: 5 / h },
+    } as Edit;
+    const edits = [graphEdit, barEdit];
+    const boxes = inlineBoxes(edits, 5);
+    const bars = inlineBarBoxes(edits, 5, w, h);
+    const graphs = inlineGraphBoxes(edits, 5);
+    expect(bars).toHaveLength(1);
+    // Click on the purple bar fill -> bar popup, never graph-bend.
+    expect(hitInlineOrGraph(boxes, bars, graphs, 120 / w, 626 / h)?.kind).toBe("bar");
+    // Click on the retention curve -> graph.
+    const mid = solid.graph.points[5]!;
+    const onCurve = { x: solid.box.x + mid.x * solid.box.w, y: solid.box.y + mid.y * solid.box.h };
+    expect(hitInlineOrGraph(boxes, bars, graphs, onCurve.x, onCurve.y)?.kind).toBe("graph");
+    // Click on the percentage text -> text editor.
+    expect(hitInlineOrGraph(boxes, bars, graphs, 0.9, 626 / h)?.kind).toBe("text");
+    // Green selection box is tight around the curve and moves with shifts
+    // in all four directions (separate from labels and bars).
+    const sel = graphSelectionBounds(solid.graph.points, solid.box);
+    expect(sel.y).toBeGreaterThan(0.55);
+    expect(sel.y + sel.h).toBeLessThan(0.72);
+    expect(sel.x).toBeGreaterThan(0.1); // axis labels outside the box
+    const moved = graphSelectionBounds(shift(solid.graph.points, 0.05, -0.8), solid.box);
+    expect(moved.x).toBeGreaterThan(sel.x + 0.03);
+    expect(moved.y).toBeLessThan(sel.y - 0.04);
+    const moved2 = graphSelectionBounds(shift(solid.graph.points, -0.04, 0.7), solid.box);
+    expect(moved2.x).toBeLessThan(sel.x - 0.02);
+    expect(moved2.y).toBeGreaterThan(sel.y + 0.03);
+    // Popup clamp: container taller than the screen cannot cut the popup.
+    // Parent starts 300px above the fold top area, popup 260 tall, screen 800.
+    const top = popupViewportClamp(1200, -300, 260, 800);
+    expect(-300 + top + 260).toBeLessThanOrEqual(800 - 8 + 0.001);
+    expect(-300 + top).toBeGreaterThanOrEqual(8 - 0.001);
+    const top2 = popupViewportClamp(-500, 200, 260, 800);
+    expect(200 + top2).toBeGreaterThanOrEqual(8 - 0.001);
+  });
+
+  it("an old flat bar-as-graph edit shows no green box and cannot be grabbed", () => {
+    const flat: Edit = {
+      id: "flat", original: "Graph curve", replacement: "",
+      x: 0.02, y: 0.74, w: 0.65, h: 0.05, start: 0, end: 30, t0: 5,
+      bg: "#000000", fg: "#a83ee6", bold: false, enabled: true,
+      graph: {
+        points: [{ x: 0.02, y: 0.5 }, { x: 0.5, y: 0.5 }, { x: 0.98, y: 0.5 }],
+        originalPoints: [{ x: 0.02, y: 0.5 }, { x: 0.5, y: 0.5 }, { x: 0.98, y: 0.5 }],
+        color: "#a83ee6", thickness: 0.02, bg: "#000000", kind: "solid",
+      },
+    };
+    expect(inlineGraphBoxes([flat], 5)).toHaveLength(0);
+    const editor = readFileSync("src/components/graph-editor.tsx", "utf8");
+    expect(editor).toContain("graph-selection-box");
+    expect(editor).toContain("fixed inset-x-2 bottom-2");
+    expect(editor).toContain("max-h-[calc(100dvh-16px)]");
+  });
+});

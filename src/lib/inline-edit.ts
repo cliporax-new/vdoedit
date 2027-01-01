@@ -1,6 +1,6 @@
 import { barBounds } from "./bar-gestures";
 import { parsePercent, posAt, type Edit } from "./text-edit";
-import { distanceToCurve } from "./graph-edit";
+import { distanceToCurve, isGraphCurveShape } from "./graph-edit";
 
 /**
  * Pure helpers for tap-to-edit on the video itself. The overlay draws in
@@ -143,11 +143,27 @@ export function popupPlacement(
   return { left, top };
 }
 
+/**
+ * Keep a popup fully inside the visible screen, not just inside its video
+ * container: on desktop the viewer can be taller than the viewport, so a
+ * container-clamped popup at the container bottom is cut off below the fold
+ * (Emma's "Bending graph curve" popup). `top` is container-relative;
+ * `parentTop` is the container's viewport offset.
+ */
+export function popupViewportClamp(top: number, parentTop: number, popupH: number, viewportH: number): number {
+  if (!viewportH) return top;
+  const lo = 8 - parentTop;
+  const hi = viewportH - 8 - Math.min(popupH, Math.max(0, viewportH - 16)) - parentTop;
+  return Math.min(Math.max(top, lo), Math.max(lo, hi));
+}
+
 /** Graph boxes visible at time t, at their tracked/detected spot. */
 export function inlineGraphBoxes(edits: Edit[], t: number): InlineBox[] {
   return edits
     .map((edit, index) => {
-      if (!edit.graph) return null;
+      // A flat recorded shape is a percentage bar mistaken for a graph
+      // (older detection); never show its green box or grab it as a curve.
+      if (!edit.graph || !isGraphCurveShape(edit.graph.originalPoints)) return null;
       const pos = posAt(edit, t);
       return pos ? { edit, index, x: pos.x, y: pos.y, w: edit.w, h: edit.h } : null;
     })
@@ -170,4 +186,28 @@ export function hitGraphBox(graphs: InlineBox[], x: number, y: number, padY = 0.
     if (distFrame <= padY && (!best || distFrame < best.dist)) best = { box: b, dist: distFrame };
   }
   return best?.box ?? null;
+}
+
+/**
+ * One tap, one owner, in this order: exact text, exact bar, graph curve,
+ * then padded text/bar. A bar click must open the bar popup even when a
+ * graph box overlaps the bar area, and a curve click must bend the curve
+ * even though bars sit below it in the same frame (Emma's Reel insights
+ * frame has the retention curve above five percentage bars).
+ */
+export function hitInlineOrGraph(
+  boxes: InlineBox[], bars: InlineBarBox[], graphs: InlineBox[],
+  x: number, y: number, padX = 0.015, padY = 0.01, barPadY = 0.025, graphPadY = 0.035,
+): { kind: InlineTargetKind; edit: Edit } | null {
+  const text = hitInlineBox(boxes, x, y, Math.min(padX, 0.008), Math.min(padY, 0.006));
+  if (text) return { kind: "text", edit: text.edit };
+  const exactBarPadY = Math.min(barPadY * 0.4, 0.012);
+  const barHits = bars.filter(b => x >= b.x - padX * 0.6 && x <= b.x + b.w + padX * 0.6
+    && y >= b.y - exactBarPadY && y <= b.y + b.h + exactBarPadY);
+  const bar = barHits.sort((a, b) =>
+    Math.abs(y - (a.y + a.h / 2)) - Math.abs(y - (b.y + b.h / 2)))[0];
+  if (bar) return { kind: "bar", edit: bar.edit };
+  const graph = hitGraphBox(graphs, x, y, graphPadY);
+  if (graph) return { kind: "graph", edit: graph.edit };
+  return hitInlineTarget(boxes, bars, x, y, padX, padY, barPadY);
 }

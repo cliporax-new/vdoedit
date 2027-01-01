@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, Check, Minus, Plus, RotateCcw, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { Edit } from "@/lib/text-edit";
-import { clampTextScale, hasInlineAdjustments, hitGraphBox, hitInlineTarget, inlineBarBoxes, inlineBoxes, inlineGraphBoxes, normalizePercentReplacement, nudgeOffset, percentInputValue, percentReplacement, popupPlacement, type InlineTargetKind } from "@/lib/inline-edit";
+import { clampTextScale, hasInlineAdjustments, hitInlineOrGraph, inlineBarBoxes, inlineBoxes, inlineGraphBoxes, normalizePercentReplacement, nudgeOffset, percentInputValue, percentReplacement, popupPlacement, popupViewportClamp, type InlineTargetKind } from "@/lib/inline-edit";
 import { dragBar, pinchBar, resizeBar, type Point } from "@/lib/bar-gestures";
+import { graphSelectionBounds } from "@/lib/graph-edit";
 import { resolveBarAdjustments, type BarAdjustments } from "@/lib/bar-adjustments";
 import { BarAdjustmentControls } from "@/components/bar-adjustment-controls";
 import { Button } from "@/components/ui/button";
@@ -60,12 +61,13 @@ export function InlineTextOverlay({ videoRef, edits, selectedId, selectedKind, o
     const p = toPoint(e);
     if (!p) return null;
     const displayScale = Math.max(1, e.currentTarget.clientWidth);
-    // The curve itself is the graph's tap target; labels inside the graph
-    // box still open their own text editor.
-    const graph = hitGraphBox(graphs, p.x / W, p.y / H, 22 / Math.max(1, e.currentTarget.clientHeight) + 10 / H);
-    if (graph) return { kind: "graph" as const, edit: graph.edit };
-    return hitInlineTarget(boxes, bars, p.x / W, p.y / H,
-      14 / displayScale + 8 / W, 10 / H, 16 / Math.max(1, e.currentTarget.clientHeight) + 8 / H);
+    // Exact text/bar first, then the curve: a bar click opens the bar
+    // popup (never graph-bend), a curve click bends the curve, and axis
+    // labels inside the graph box still open their own text editor.
+    return hitInlineOrGraph(boxes, bars, graphs, p.x / W, p.y / H,
+      14 / displayScale + 8 / W, 10 / H,
+      16 / Math.max(1, e.currentTarget.clientHeight) + 8 / H,
+      22 / Math.max(1, e.currentTarget.clientHeight) + 10 / H);
   };
   const rebase = (id: string, edge: BarGesture["edge"], moved: boolean) => {
     const edit = current.current.find(e => e.id === id);
@@ -137,11 +139,15 @@ export function InlineTextOverlay({ videoRef, edits, selectedId, selectedKind, o
       {graphs.map(({ edit, x, y, w, h }) => {
         const selected = edit.id === selectedId && selectedKind === "graph";
         const hovered = hover?.id === edit.id && hover.kind === "graph";
+        // Tight box around the curve itself — never around the axis labels
+        // or a neighbouring label+bar row, so it is clear what is selected
+        // and the box moves with the curve when it is dragged/shifted.
+        const b = edit.graph ? graphSelectionBounds(edit.graph.points, { x, y, w, h }) : { x, y, w, h };
         return (
           <rect key={`graph-${edit.id}`} pointerEvents="none" data-testid="inline-graph-outline"
-            x={x * W} y={y * H} width={Math.max(2, w * W)} height={Math.max(2, h * H)} rx={6}
-            fill={selected ? "rgba(124,58,237,0.08)" : hovered ? "rgba(124,58,237,0.06)" : "rgba(124,58,237,0.02)"}
-            stroke={edit.enabled ? "#059669" : "#7C3AED"}
+            x={b.x * W} y={b.y * H} width={Math.max(2, b.w * W)} height={Math.max(2, b.h * H)} rx={6}
+            fill={selected ? "rgba(5,150,105,0.06)" : hovered ? "rgba(124,58,237,0.06)" : "rgba(124,58,237,0.02)"}
+            stroke={selected || edit.enabled ? "#059669" : "#7C3AED"}
             strokeOpacity={selected ? 1 : hovered ? 0.95 : edit.enabled ? 0.7 : 0.5}
             strokeWidth={selected ? 2 : hovered ? 1.5 : 1}
             strokeDasharray={selected ? undefined : "5 4"}
@@ -151,7 +157,7 @@ export function InlineTextOverlay({ videoRef, edits, selectedId, selectedKind, o
       {bars.map(({ edit, x, y, w, h }) => {
         const selected = edit.id === selectedId && selectedKind === "bar";
         const hovered = hover?.id === edit.id && hover.kind === "bar";
-        const stroke = selected ? "#7C3AED" : edit.enabled ? "#059669" : "#7C3AED";
+        const stroke = selected || edit.enabled ? "#059669" : "#7C3AED";
         return (
           <rect key={`bar-${edit.id}`} pointerEvents="none" data-testid="inline-bar-outline"
             x={x * W} y={y * H} width={Math.max(2, w * W)} height={Math.max(2, h * H)} rx={Math.min(5, h * H * 0.5)}
@@ -218,7 +224,7 @@ export function InlineEditPopup({ edit, focus, status, sourceWidth, sourceHeight
   const [adjustOpen, setAdjustOpen] = useState(false);
   const barFocus = focus === "bar" && !!edit.bar && !edit.image;
   const [percentRaw, setPercentRaw] = useState(() => percentInputValue(edit));
-  const [box, setBox] = useState({ cw: 0, ch: 0, ph: 230, t: 0 });
+  const [box, setBox] = useState({ cw: 0, ch: 0, ph: 230, t: 0, parentTop: 0, viewportH: 0 });
   const popupRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -231,15 +237,21 @@ export function InlineEditPopup({ edit, focus, status, sourceWidth, sourceHeight
     const parent = el?.parentElement;
     if (!el || !parent) return;
     const measure = () => setBox(prev => {
-      const next = { cw: parent.clientWidth, ch: parent.clientHeight, ph: el.offsetHeight, t: videoRef.current?.currentTime ?? prev.t };
-      return next.cw === prev.cw && next.ch === prev.ch && next.ph === prev.ph && next.t === prev.t ? prev : next;
+      const next = { cw: parent.clientWidth, ch: parent.clientHeight, ph: el.offsetHeight,
+        t: videoRef.current?.currentTime ?? prev.t,
+        parentTop: parent.getBoundingClientRect().top, viewportH: window.innerHeight };
+      return next.cw === prev.cw && next.ch === prev.ch && next.ph === prev.ph && next.t === prev.t
+        && Math.abs(next.parentTop - prev.parentTop) < 1 && next.viewportH === prev.viewportH ? prev : next;
     });
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(parent); ro.observe(el);
     const v = videoRef.current;
     v?.addEventListener("seeked", measure);
-    return () => { ro.disconnect(); v?.removeEventListener("seeked", measure); };
+    window.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => { ro.disconnect(); v?.removeEventListener("seeked", measure);
+      window.removeEventListener("scroll", measure); window.removeEventListener("resize", measure); };
   }, [videoRef, adjustOpen]);
 
   const textSpot = inlineBoxes([edit], box.t)[0] ?? { x: edit.x, y: edit.y, w: edit.w, h: edit.h };
@@ -250,9 +262,12 @@ export function InlineEditPopup({ edit, focus, status, sourceWidth, sourceHeight
   } : textSpot;
   const spot = barFocus ? barSpot : textSpot;
   const popupW = Math.min(340, Math.max(240, box.cw - 16));
-  const pos = box.cw && box.ch
+  const placed = box.cw && box.ch
     ? popupPlacement(spot, box.cw, box.ch, sourceWidth || 16, sourceHeight || 9, popupW, Math.min(box.ph, Math.max(160, box.ch - 16)))
     : { left: 8, top: 8 };
+  // The viewer can be taller than the screen; clamp into the viewport too
+  // so the popup (and its buttons) is never cut off below the fold.
+  const pos = { left: placed.left, top: popupViewportClamp(placed.top, box.parentTop, box.ph, box.viewportH) };
   const scale = clampTextScale(edit.textScale ?? 1);
   const setScale = (next: number) => onPatch({ textScale: clampTextScale(next), enabled: true });
   const nudge = (dx: number, dy: number) => onPatch({ ...nudgeOffset(edit, dx, dy, sourceWidth, sourceHeight), enabled: true });
@@ -272,7 +287,7 @@ export function InlineEditPopup({ edit, focus, status, sourceWidth, sourceHeight
   return (
     <div ref={popupRef} role="dialog" aria-label={`Edit ${edit.original}`} data-testid="inline-edit-popup"
       className="absolute z-20 space-y-2.5 overflow-y-auto rounded-xl border border-primary/40 bg-background p-3 shadow-2xl backdrop-blur"
-      style={{ left: pos.left, top: pos.top, width: popupW, maxHeight: box.ch ? Math.max(180, box.ch - 16) : undefined }}
+      style={{ left: pos.left, top: pos.top, width: popupW, maxHeight: box.viewportH ? Math.max(180, box.viewportH - 16) : box.ch ? Math.max(180, box.ch - 16) : undefined }}
       onPointerDown={e => e.stopPropagation()}
       onKeyDown={e => { if (e.key === "Escape") onClose(); }}>
       <div className="flex items-center justify-between gap-2">

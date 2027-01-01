@@ -421,7 +421,7 @@ function Index() {
     if (graphMode) { setGraphMode(""); return; }
     if (tryAutoGraph()) return;
     setGraphMode("box");
-    setErr("The graph curve was not found automatically. Drag a box around the whole graph.");
+    setErr("No graph curve was found on this frame. Percentage bars are edited by clicking the bar itself. If there is a graph, drag a box tightly around its curve.");
   };
 
   const onGraphBox = (box: { x: number; y: number; w: number; h: number }) => {

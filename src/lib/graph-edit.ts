@@ -80,10 +80,43 @@ export type DetectedGraph = {
   coverage: number;
 };
 
+/** Vertical travel of a curve shape, in box fractions. A progress bar has ~0. */
+export function graphCurveYRange(points: GraphPoint[]): number {
+  if (!points.length) return 0;
+  const ys = points.map(p => p.y);
+  return Math.max(...ys) - Math.min(...ys);
+}
+
 /**
- * Find the curve inside an RGBA crop of the graph box. The dominant saturated
- * colour wins (pink/magenta/purple retention curves), each column contributes
- * its median curve row, and the curve shape is sampled along the result.
+ * A graph curve goes up or down; a percentage bar is a straight horizontal
+ * line. Emma's frame has both in the same pink/purple: the retention curve
+ * above and "Top sources" bars below. Anything essentially flat is a bar,
+ * never a graph — this is the rule that keeps the two apart.
+ */
+export function isGraphCurveShape(points: GraphPoint[], minRange = 0.02): boolean {
+  return points.length >= 2 && graphCurveYRange(points) >= minRange;
+}
+
+/** Tight frame-fraction box around the curve itself (not labels, not the whole graph area). */
+export function graphSelectionBounds(
+  points: GraphPoint[], box: GraphBox, padX = 0.008, padY = 0.012,
+): GraphBox {
+  if (!points.length) return { ...box };
+  const xs = points.map(p => box.x + p.x * box.w);
+  const ys = points.map(p => box.y + p.y * box.h);
+  const x0 = Math.min(...xs) - padX, x1 = Math.max(...xs) + padX;
+  const y0 = Math.min(...ys) - padY, y1 = Math.max(...ys) + padY;
+  return { x: x0, y: y0, w: Math.max(0.01, x1 - x0), h: Math.max(0.01, y1 - y0) };
+}
+
+/**
+ * Find the curve inside an RGBA crop. Several saturated colour families are
+ * tried (bars and curve may differ), and inside each colour every plausible
+ * left-to-right chain is followed and scored. A chain only counts as a
+ * graph curve when it actually travels up/down: straight horizontal chains
+ * are percentage bars and are rejected, however thick or long they are.
+ * That matters on a whole frame with no axis-label hint, where the thickest
+ * saturated line is a bar (Emma's "Reels tab" bar was picked as the graph).
  * Returns null when no clear curve is there.
  */
 export function detectGraphCurve(data: Uint8ClampedArray | number[], w: number, h: number): DetectedGraph | null {
@@ -105,58 +138,96 @@ export function detectGraphCurve(data: Uint8ClampedArray | number[], w: number, 
   }
   const bgBin = [...bins.values()].sort((a, z) => z[0] - a[0])[0];
   const bg: [number, number, number] = bgBin ? [bgBin[1] / bgBin[0], bgBin[2] / bgBin[0], bgBin[3] / bgBin[0]] : [0, 0, 0];
-  const hue = [...hueBins.values()].sort((a, z) => z[0] - a[0])[0];
-  if (!hue || hue[0] < w * 0.25) return null;
-  const color: [number, number, number] = [hue[1] / hue[0], hue[2] / hue[0], hue[3] / hue[0]];
+  const colourCands = [...hueBins.values()]
+    .filter(hb => hb[0] >= Math.max(40, w * 0.12))
+    .sort((a, z) => z[0] - a[0])
+    .slice(0, 3)
+    .map(hb => [hb[1] / hb[0], hb[2] / hb[0], hb[3] / hb[0]] as [number, number, number]);
+  if (!colourCands.length) return null;
 
-  const nearCurve = (r: number, g: number, b: number) => {
-    if (!isCurvePixel(r, g, b)) return false;
-    const d = Math.abs(r - color[0]) + Math.abs(g - color[1]) + Math.abs(b - color[2]);
-    return d < 190;
+  type Chain = {
+    columnY: (number | null)[]; columnN: number[]; covered: number[];
+    yRange: number; thicknessPx: number; score: number;
+    color: [number, number, number];
   };
-  // Per column, group curve pixels into clusters, then follow the cluster
-  // that continues the curve from the middle outward. A plain column median
-  // jumps to the legend dot where it shares a column with the curve start,
-  // which left the real start unerased.
-  const clusters: { y: number; n: number }[][] = [];
-  const runs: number[] = [];
-  for (let x = 0; x < w; x++) {
-    const col: { y: number; n: number }[] = [];
-    let run = 0, bestRun = 0, startY = -1, lastY = -10;
-    for (let y = 0; y < h; y++) {
-      const i = (y * w + x) * 4;
-      if (nearCurve(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0)) {
-        if (y - lastY > 6) { if (startY >= 0) col.push({ y: (startY + lastY) / 2, n: lastY - startY + 1 }); startY = y; }
-        lastY = y; run++; bestRun = Math.max(bestRun, run);
-      } else run = 0;
+  let best: Chain | null = null;
+
+  for (const color of colourCands) {
+    const nearCurve = (r: number, g: number, b: number) => {
+      if (!isCurvePixel(r, g, b)) return false;
+      const d = Math.abs(r - color[0]) + Math.abs(g - color[1]) + Math.abs(b - color[2]);
+      return d < 190;
+    };
+    // Per column, group curve-colour pixels into clusters. A column through
+    // Emma's frame holds the retention curve AND several bars; each cluster
+    // is a separate candidate line and must be followed on its own.
+    const clusters: { y: number; n: number }[][] = [];
+    for (let x = 0; x < w; x++) {
+      const col: { y: number; n: number }[] = [];
+      let startY = -1, lastY = -10;
+      for (let y = 0; y < h; y++) {
+        const i = (y * w + x) * 4;
+        if (nearCurve(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0)) {
+          if (y - lastY > 6) { if (startY >= 0) col.push({ y: (startY + lastY) / 2, n: lastY - startY + 1 }); startY = y; }
+          lastY = y;
+        }
+      }
+      if (startY >= 0) col.push({ y: (startY + lastY) / 2, n: lastY - startY + 1 });
+      clusters.push(col);
     }
-    if (startY >= 0) col.push({ y: (startY + lastY) / 2, n: lastY - startY + 1 });
-    clusters.push(col);
-    if (col.length) runs.push(bestRun);
-  }
-  const columnY: (number | null)[] = new Array(w).fill(null);
-  const coveredCols = clusters.map((c, x) => (c.length ? x : -1)).filter(x => x >= 0);
-  if (coveredCols.length) {
-    const seedX = coveredCols[Math.floor(coveredCols.length / 2)]!;
-    const seed = [...(clusters[seedX] ?? [])].sort((a, z) => z.n - a.n)[0];
-    if (seed) {
-      columnY[seedX] = seed.y;
+    const coveredCols = clusters.map((c, x) => (c.length ? x : -1)).filter(x => x >= 0);
+    if (coveredCols.length < w * 0.3) continue;
+
+    // Follow one seed cluster left and right, always taking the nearest
+    // cluster in the next column. The step limit is tight enough that a
+    // chain cannot hop from one percentage-bar row to the next (rows sit
+    // far apart), while a real curve moves only a few px per column.
+    const maxStep = Math.max(9, h * 0.02);
+    const follow = (seedX: number, seed: { y: number; n: number }): Chain | null => {
+      const columnY: (number | null)[] = new Array(w).fill(null);
+      const columnN: number[] = new Array(w).fill(0);
+      columnY[seedX] = seed.y; columnN[seedX] = seed.n;
       for (const dir of [1, -1] as const) {
-        let prevY = seed.y;
+        let prevY = seed.y, prevX = seedX;
         for (let x = seedX + dir; x >= 0 && x < w; x += dir) {
+          const gap = Math.abs(x - prevX) - 1;
+          // A long empty stretch ends the line. Without this cap a bar chain
+          // eventually "reaches" the curve (or vice versa) across the gap
+          // and the two merge into one fake graph.
+          if (gap > Math.max(14, w * 0.05)) break;
           const col = clusters[x] ?? [];
           if (!col.length) continue;
           const near = [...col].sort((a, z) => Math.abs(a.y - prevY) - Math.abs(z.y - prevY))[0]!;
-          if (Math.abs(near.y - prevY) > Math.max(12, h * 0.08)) continue;
-          columnY[x] = near.y; prevY = near.y;
+          if (Math.abs(near.y - prevY) > Math.min(maxStep * 2, maxStep + gap * 2)) continue;
+          columnY[x] = near.y; columnN[x] = near.n; prevY = near.y; prevX = x;
         }
+      }
+      const covered = columnY.map((y, x) => (y === null ? -1 : x)).filter(x => x >= 0);
+      if (covered.length < w * 0.3) return null;
+      const x0 = covered[0] ?? 0, x1 = covered[covered.length - 1] ?? w - 1;
+      if (x1 - x0 < w * 0.35) return null;
+      const ys = covered.map(x => columnY[x]!);
+      const yRange = Math.max(...ys) - Math.min(...ys);
+      const ns = covered.map(x => columnN[x] ?? 0).filter(n => n > 0).sort((a, z) => a - z);
+      const thicknessPx = Math.max(2, ns[Math.floor(ns.length / 2)] ?? 3);
+      // The bar rule: essentially no vertical travel = percentage bar.
+      if (yRange < Math.max(10, h * 0.035, thicknessPx * 2.5)) return null;
+      const score = (x1 - x0) / w + covered.length / w + Math.min(1, yRange / (h * 0.25)) * 0.5;
+      return { columnY, columnN, covered, yRange, thicknessPx, score, color };
+    };
+
+    const seedXs = [...new Set([0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95]
+      .map(f => coveredCols[Math.min(coveredCols.length - 1, Math.floor(coveredCols.length * f))]!))];
+    for (const seedX of seedXs) {
+      for (const seed of (clusters[seedX] ?? []).slice(0, 8)) {
+        const chain = follow(seedX, seed);
+        if (chain && (!best || chain.score > best.score)) best = chain;
       }
     }
   }
-  const covered = columnY.map((y, x) => (y === null ? -1 : x)).filter(x => x >= 0);
-  if (covered.length < w * 0.3) return null;
+  if (!best) return null;
+  const { columnY, covered } = best;
   const x0 = covered[0] ?? 0, x1 = covered[covered.length - 1] ?? w - 1;
-  if (x1 - x0 < w * 0.35) return null;
   // Median-filter column rows so compression noise cannot kink the points.
   const smoothY = (x: number) => {
     const vals: number[] = [];
@@ -172,18 +243,16 @@ export function detectGraphCurve(data: Uint8ClampedArray | number[], w: number, 
   const points: GraphPoint[] = [];
   for (let k = 0; k < COUNT; k++) {
     const x = Math.round(x0 + (x1 - x0) * (k / (COUNT - 1)));
-    // Widen the search a little when this exact column has a gap.
     let y = smoothY(x);
     for (let d = 1; y === null && d <= 8; d++) y = smoothY(x - d) ?? smoothY(x + d);
     if (y === null) return null;
     points.push({ x: clamp01(x / (w - 1)), y: clamp01(y / (h - 1)) });
   }
-  runs.sort((a, z) => a - z);
-  const thicknessPx = Math.max(2, runs[Math.floor(runs.length / 2)] ?? 3);
+  if (!isGraphCurveShape(points, Math.max(0.02, 8 / Math.max(1, h)))) return null;
   return {
     points,
-    color: hex(color),
-    thickness: Math.min(0.08, Math.max(0.004, thicknessPx / h)),
+    color: hex(best.color),
+    thickness: Math.min(0.08, Math.max(0.004, best.thicknessPx / h)),
     bg: hex(bg),
     coverage: covered.length / w,
   };
@@ -282,6 +351,8 @@ export function detectDashedCurve(data: Uint8ClampedArray | number[], w: number,
     }
     points.push({ x: clamp01(x / (w - 1)), y: clamp01(y / (h - 1)) });
   }
+  // A flat dotted line is a separator/bar track, not a graph curve.
+  if (graphCurveYRange(points) * (h - 1) < Math.max(8, h * 0.03)) return null;
   const lens = best.map(s => s.x1 - s.x0 + 1).sort((a, z) => a - z);
   const gaps = best.slice(1).map((s, i) => s.x0 - best[i]!.x1 - 1).filter(g => g > 0).sort((a, z) => a - z);
   const heights = best.map(s => s.y1 - s.y0 + 1).sort((a, z) => a - z);

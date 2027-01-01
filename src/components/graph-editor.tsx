@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, RotateCcw, Trash2, X } from "lucide-react";
 import { posAt, type Edit } from "@/lib/text-edit";
-import { bendGraphCurve, curvePath, distanceToCurve, shiftGraphCurve, type GraphPoint } from "@/lib/graph-edit";
+import { bendGraphCurve, curvePath, distanceToCurve, graphSelectionBounds, isGraphCurveShape, shiftGraphCurve, type GraphPoint } from "@/lib/graph-edit";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -47,13 +47,19 @@ export function GraphEditor({ edit, others, videoRef, status, onPatch, onSelect,
     return () => events.forEach(event => v.removeEventListener(event, sync));
   }, [videoRef]);
 
-  if (!graph || !frame.width || !frame.height) return null;
+  // A flat recorded shape is a percentage bar mistaken for a graph by older
+  // detection — never open graph-bend on it; the bar popup owns that row.
+  if (!graph || !isGraphCurveShape(graph.originalPoints) || !frame.width || !frame.height) return null;
   const W = frame.width, H = frame.height;
   const pos = posAt(edit, frame.time) ?? { x: edit.x, y: edit.y };
   const box = { x: pos.x, y: pos.y, w: edit.w, h: edit.h };
   const points = graph.points;
   const framePts = points.map(p => ({ x: pos.x + p.x * edit.w, y: pos.y + p.y * edit.h }));
   const dashed = graph.kind === "dashed";
+  // Tight green selection box around the curve itself. It is computed from
+  // the live points, so dragging the box / shifting with arrows moves the
+  // box together with the curve, left-right and up-down, as one piece.
+  const sel = graphSelectionBounds(points, box);
 
   const toFrame = (e: PointerEvent<SVGSVGElement>): GraphPoint | null => {
     const matrix = e.currentTarget.getScreenCTM();
@@ -93,6 +99,8 @@ export function GraphEditor({ edit, others, videoRef, status, onPatch, onSelect,
           }
           const local = toLocal(f, box);
           const insideBox = local.x >= -0.02 && local.x <= 1.02 && local.y >= -0.05 && local.y <= 1.05;
+          const insideSel = f.x >= sel.x - 0.01 && f.x <= sel.x + sel.w + 0.01
+            && f.y >= sel.y - 0.015 && f.y <= sel.y + sel.h + 0.015;
           if (nearest && nearest.dist <= padFrame) {
             e.preventDefault(); e.stopPropagation();
             videoRef.current?.pause();
@@ -104,8 +112,9 @@ export function GraphEditor({ edit, others, videoRef, status, onPatch, onSelect,
             };
             setGrab({ x: nearest.box.x + nearest.nearX * nearest.box.w, y: nearest.box.y + nearest.nearY * nearest.box.h });
             e.currentTarget.setPointerCapture(e.pointerId);
-          } else if (insideBox) {
-            // Dragging inside the graph moves the whole curve together.
+          } else if (insideBox || insideSel) {
+            // Dragging the green selection box (or inside the graph) moves
+            // the whole curve together, box and line as one piece.
             e.preventDefault(); e.stopPropagation();
             videoRef.current?.pause();
             drag.current = {
@@ -114,6 +123,10 @@ export function GraphEditor({ edit, others, videoRef, status, onPatch, onSelect,
               startPoints: points.map(p => ({ ...p })), box,
             };
             e.currentTarget.setPointerCapture(e.pointerId);
+          } else {
+            // Click outside the selection box deselects/closes, so the next
+            // click can open a text or bar editor instead.
+            onClose();
           }
         }}
         onPointerMove={e => {
@@ -138,6 +151,12 @@ export function GraphEditor({ edit, others, videoRef, status, onPatch, onSelect,
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onLostPointerCapture={endDrag}>
+        {/* Tight green selection box around the curve: drag it to move the
+            whole curve left/right/up/down; it never wraps labels or bars. */}
+        <rect data-testid="graph-selection-box" pointerEvents="none"
+          x={sel.x * W} y={sel.y * H} width={Math.max(2, sel.w * W)} height={Math.max(2, sel.h * H)} rx={6}
+          fill="rgba(5,150,105,0.05)" stroke="#059669" strokeWidth={2}
+          vectorEffect="non-scaling-stroke" />
         {/* Selected curve highlight, so it is clear which line is grabbed. */}
         <path data-testid="graph-selected-highlight" d={curvePath(framePts, W, H)} fill="none"
           stroke="rgba(124,58,237,0.3)" strokeLinecap="round" pointerEvents="none"
@@ -156,13 +175,13 @@ export function GraphEditor({ edit, others, videoRef, status, onPatch, onSelect,
         )}
       </svg>
       <div role="dialog" aria-label="Bend graph curve" data-testid="graph-editor-toolbar"
-        className="absolute inset-x-2 bottom-2 z-20 space-y-2 rounded-xl border border-primary/40 bg-background/95 p-3 shadow-2xl backdrop-blur sm:left-auto sm:w-[360px]"
+        className="fixed inset-x-2 bottom-2 z-50 max-h-[calc(100dvh-16px)] space-y-2 overflow-y-auto rounded-xl border border-primary/40 bg-background/95 p-3 shadow-2xl backdrop-blur sm:left-auto sm:right-3 sm:w-[360px]"
         onPointerDown={e => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold">{dashed ? "Bending dotted curve" : "Bending graph curve"}</p>
           <span className={edit.enabled && status.startsWith("Saved") ? "text-xs text-success" : "text-xs text-muted-foreground"}>{status}</span>
         </div>
-        <p className="text-xs leading-5 text-muted-foreground">Grab the curve and drag it any way — up, down, left or right. Click the dotted curve to bend that one. Drag inside the graph, or use the arrows, to move the whole curve. Edit everything, then Save once — the curves follow the whole video.</p>
+        <p className="text-xs leading-5 text-muted-foreground">Grab the curve and drag it any way — up, down, left or right. Click the dotted curve to bend that one. Drag the green box, or use the arrows, to move the whole curve. Edit everything, then Save once — the curves follow the whole video.</p>
         <div className="flex flex-wrap items-center gap-1.5">
           <Button size="sm" className="h-10" onClick={onClose}><Check className="size-4" />Done</Button>
           <div className="flex items-center gap-0.5" role="group" aria-label="Move whole graph">
