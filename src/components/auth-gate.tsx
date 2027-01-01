@@ -7,7 +7,7 @@ import { BrandLogo } from "@/components/brand-logo";
 export function AuthGate() {
   return <main className="studio-bg flex min-h-svh flex-col bg-background text-foreground">
     <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-      <Link to="/" className="min-w-0 text-left"><BrandLogo /></Link>
+      <Link to="/" className="min-w-0 text-left"><BrandLogo variant="full" /></Link>
       <Button asChild variant="outline" className="h-10 shrink-0 rounded-[0.65rem] border-[#EAE6F5] bg-white px-4">
         <Link to="/"><ArrowLeft className="size-4" />Back to home</Link>
       </Button>
@@ -63,7 +63,7 @@ export function AuthGate() {
       </section>
       <section className="order-1 min-w-0 lg:order-2">
         <div className="panel auth-card mx-auto w-full max-w-md space-y-5 p-7 text-center sm:p-8">
-          <div className="flex justify-center text-left"><BrandLogo /></div>
+          <div className="flex justify-center text-left"><BrandLogo variant="full" /></div>
           <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#EDE9FE] text-[#6D28D9]"><Lock className="size-6" /></span>
           <h1 className="font-display text-2xl font-bold">Sign in to open the editor</h1>
           <p className="mx-auto max-w-sm text-sm leading-6 text-muted-foreground">Create a free account with any email — no verification needed. Single uploads cost $1 from your wallet on any device, or choose an Unlimited Pass later.</p>

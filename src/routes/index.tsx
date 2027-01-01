@@ -261,7 +261,7 @@ function Landing() {
       <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8">
         <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.8fr_1fr_1fr_1fr]">
           <div>
-            <BrandLogo />
+            <BrandLogo variant="full" />
             <p className="mt-5 max-w-xs leading-7 text-muted-foreground">Tap-to-edit AI for screen recordings. Make the words, bars and graph curves say exactly what you need.</p>
             <p className="mt-5 flex items-center gap-2 text-sm text-muted-foreground"><Lock className="size-4" /> Video editing stays on your device.</p>
           </div>

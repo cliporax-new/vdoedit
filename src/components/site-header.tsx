@@ -22,7 +22,7 @@ export function SiteHeader() {
   const landing = pathname === "/";
   return <header className="sticky top-0 z-40 border-b border-[#E7E0FA] bg-white/90 backdrop-blur-md">
     <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:px-6 xl:flex xl:py-3.5">
-      <Link to="/" className="min-w-0 shrink-0"><BrandLogo /></Link>
+      <Link to="/" className="min-w-0 shrink-0"><BrandLogo variant={pathname === "/editor" ? "compact" : "auto"} /></Link>
       {landing && <nav aria-label="Explore" className="mx-auto hidden items-center gap-1 text-sm font-semibold xl:flex"><a href="#features" className="header-nav-link">Features</a><a href="#workflow" className="header-nav-link">How It Works</a><a href="#demo" className="header-nav-link">Examples</a><a href="#pricing" className="header-nav-link">Pricing <span className="ml-1.5 rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground">$1 or Pass</span></a><a href="#faq" className="header-nav-link">FAQ</a></nav>}
       <Button variant="outline" size="sm" aria-label={menuOpen ? "Close menu" : "Open menu"} aria-controls="site-navigation" aria-expanded={menuOpen} className="header-btn ml-auto xl:hidden" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X className="size-4" /> : <Menu className="size-4" />}Menu</Button>
       <nav id="site-navigation" aria-label="Main navigation" className={`col-span-2 w-full flex-wrap items-center gap-2 border-t border-border pt-3 xl:ml-auto xl:flex xl:w-auto xl:shrink-0 xl:border-0 xl:pt-0 ${menuOpen ? "nav-open flex" : "hidden"}`}>

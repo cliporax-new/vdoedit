@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Mail, KeyRound, ArrowRight, Eye, EyeOff, ArrowLeft, Check, ShieldCheck, MousePointerClick, ChartSpline, Crosshair, CircleDollarSign, Ticket, Headset } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { BrandLogo } from "@/components/brand-logo";
+import { BrandLogo, LogoMark } from "@/components/brand-logo";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/use-session";
 import { APP_NAME } from "@/lib/brand";
@@ -78,7 +78,7 @@ function LoginPage() {
       <section className="login-panel relative order-2 overflow-hidden p-6 sm:p-10 lg:order-1 text-white shadow-[0_30px_70px_-30px_rgb(124_58_237/0.65)] sm:p-10">
         <div className="login-panel-grid" aria-hidden="true" />
         <div className="relative">
-          <p className="text-sm font-semibold text-white/70">Screen Recording Editor AI</p>
+          <p className="flex items-center gap-3 text-sm font-semibold text-white/85"><LogoMark className="size-11" />Screen Recording Editor AI</p>
           <h2 className="mt-3 max-w-md text-3xl font-bold leading-[1.18] tracking-tight sm:text-[2rem]">Edit text, bars and graph curves inside your recording.</h2>
           <p className="mt-3 max-w-md text-sm leading-6 text-white/80 sm:text-base">Upload once, tap the text on the video and change it in place. No re-recording, original audio kept, MP4 export free.</p>
           <ul className="mt-8 space-y-4">
