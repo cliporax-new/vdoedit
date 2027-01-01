@@ -6,10 +6,15 @@ export function editSignature(edits: Edit[]) {
 
 export function trackingSignature(e: Edit) {
   // Picture tracks use strict area matching; position/zoom changes deliberately reuse them.
-  return JSON.stringify([e.image ? 8 : 5, e.x, e.y, e.w, e.h, e.start, e.end, e.t0, e.context]);
+  return JSON.stringify([e.image ? 8 : e.graph ? 9 : 5, e.x, e.y, e.w, e.h, e.start, e.end, e.t0, e.context]);
 }
 
-const inFrame = (e: Edit, p: TrackPoint) => p.v && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= 0 && p.y >= 0 && p.x + e.w <= 1.01 && p.y + e.h <= 1.01;
+// Graph boxes are large and legitimately slide partly off-frame; partial
+// overlap still counts as visible for them (text keeps the strict rule).
+const inFrame = (e: Edit, p: TrackPoint) => p.v && Number.isFinite(p.x) && Number.isFinite(p.y)
+  && (e.graph
+    ? p.x < 1 && p.y < 1 && p.x + e.w > 0 && p.y + e.h > 0
+    : p.x >= 0 && p.y >= 0 && p.x + e.w <= 1.01 && p.y + e.h <= 1.01);
 const atDetectedSpot = (e: Edit, p: TrackPoint) => Math.abs(p.x - e.x) <= .015 && Math.abs(p.y - e.y) <= .015;
 
 export function validateSavedTrack(e: Edit, track: TrackPoint[] | undefined) {
@@ -37,7 +42,10 @@ export function ensureAnchoredTrack(e: Edit, track: TrackPoint[] | undefined): T
   const to = next !== undefined ? decodedPicture ? next : Math.max(next, anchor + .5) : pts[0]?.frame ? e.end : anchor + (e.image ? 1 / 60 : .5 + 1 / 60);
   // Everything outside the pin keeps its own tracked state. Hidden points must stay:
   // dropping them would hold the last sighting across every other screen.
-  // A picture whose own detection frame was not found keeps no distant matches at all.
+  // A picture whose own detection frame was not found keeps no distant matches at all —
+  // that strictness is exactly why picture edits only showed on one frame.
+  // Graph edits deliberately take the text path here: their tracked points stay
+  // visible across the whole video, never pinned to the detection frame.
   const kept: TrackPoint[] = pts.filter((p) => p.t < from || p.t >= to).map((p) => ({ ...p, v: !e.image && inFrame(e, p), frame: true }));
   const pin: TrackPoint[] = [{ t: from, x: e.x, y: e.y, v: true, frame: true }];
   if (Number.isFinite(to) && !kept.some((p) => p.t === to)) {

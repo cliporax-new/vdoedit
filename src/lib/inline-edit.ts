@@ -1,5 +1,6 @@
 import { barBounds } from "./bar-gestures";
 import { parsePercent, posAt, type Edit } from "./text-edit";
+import { curveYAt } from "./graph-edit";
 
 /**
  * Pure helpers for tap-to-edit on the video itself. The overlay draws in
@@ -12,6 +13,7 @@ export type InlineBox = { edit: Edit; index: number; x: number; y: number; w: nu
 /** Boxes visible at time t, at their tracked/detected spot. Largest first so small boxes stay tappable on top. */
 export function inlineBoxes(edits: Edit[], t: number): InlineBox[] {
   return edits
+    .filter(edit => !edit.graph && !edit.image)
     .map((edit, index) => {
       const pos = posAt(edit, t);
       return pos ? { edit, index, x: pos.x, y: pos.y, w: edit.w, h: edit.h } : null;
@@ -26,7 +28,7 @@ export function hitInlineBox(boxes: InlineBox[], x: number, y: number, padX = 0.
   return hits.sort((a, b) => a.w * a.h - b.w * b.h)[0] ?? null;
 }
 
-export type InlineTargetKind = "text" | "bar";
+export type InlineTargetKind = "text" | "bar" | "graph";
 export type InlineBarBox = { edit: Edit; index: number; x: number; y: number; w: number; h: number };
 
 /** Progress-bar tracks visible at time t, as frame fractions for the same overlay. */
@@ -139,4 +141,32 @@ export function popupPlacement(
     : above >= 8 ? above
     : clamp(below, 8, containerH - popupH - 8);
   return { left, top };
+}
+
+/** Graph boxes visible at time t, at their tracked/detected spot. */
+export function inlineGraphBoxes(edits: Edit[], t: number): InlineBox[] {
+  return edits
+    .map((edit, index) => {
+      if (!edit.graph) return null;
+      const pos = posAt(edit, t);
+      return pos ? { edit, index, x: pos.x, y: pos.y, w: edit.w, h: edit.h } : null;
+    })
+    .filter((b): b is InlineBox => b !== null);
+}
+
+/**
+ * Clicking the curve itself selects the graph. The tap must land near the
+ * edited curve line (generous vertical pad for fingers); axis labels inside
+ * the graph box still open their own text editor instead.
+ */
+export function hitGraphBox(graphs: InlineBox[], x: number, y: number, padY = 0.03): InlineBox | null {
+  for (const b of graphs) {
+    if (!b.edit.graph) continue;
+    const localX = (x - b.x) / Math.max(1e-6, b.w);
+    if (localX < -0.02 || localX > 1.02) continue;
+    const curveY = curveYAt(b.edit.graph.points, Math.min(1, Math.max(0, localX)));
+    if (curveY === null) continue;
+    if (Math.abs(y - (b.y + curveY * b.h)) <= padY) return b;
+  }
+  return null;
 }

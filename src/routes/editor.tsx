@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Upload, ScanText, Download, Loader2, Save, Check, RotateCcw, Film, MonitorPlay, HelpCircle, Wallet, ImagePlus, X, MousePointerClick } from "lucide-react";
+import { Upload, ScanText, Download, Loader2, Save, Check, RotateCcw, Film, MonitorPlay, HelpCircle, Wallet, X, MousePointerClick, ChartSpline } from "lucide-react";
 import { detectText } from "@/lib/detect-text.functions";
-import { drawEdits, analyzeBox, detectBar, parsePercent, loadEditImage, editImages, sortEditsReadingOrder, sortReadingOrder, sanitizeBoxes, dedupeBoxes, type Edit } from "@/lib/text-edit";
+import { drawEdits, analyzeBox, detectBar, parsePercent, sortEditsReadingOrder, sortReadingOrder, sanitizeBoxes, dedupeBoxes, type Edit } from "@/lib/text-edit";
+import { detectGraphCurve, isCurvePixel, type GraphPoint } from "@/lib/graph-edit";
 import { AreaSelector } from "@/components/area-selector";
 import { editSignature, saveEditBatch, trackingSignature } from "@/lib/save-edits";
 import { Button } from "@/components/ui/button";
@@ -21,8 +22,7 @@ import { EditorWorkflow } from "@/components/editor-workflow";
 import { Link } from "@tanstack/react-router";
 import { preparePaidUpload } from "@/lib/paid-upload";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter } from "@/components/ui/alert-dialog";
-import { DEFAULT_PICTURE_ADJUSTMENTS } from "@/lib/picture-adjustments";
-import { PictureAreaSize } from "@/components/picture-area-size";
+import { GraphEditor, GraphTapOverlay } from "@/components/graph-editor";
 import { InlineEditPopup, InlineTextOverlay } from "@/components/inline-text-editor";
 import type { InlineTargetKind } from "@/lib/inline-edit";
 
@@ -81,11 +81,9 @@ function Index() {
   const [tapEdit, setTapEdit] = useState(true);
   const [selectedInline, setSelectedInline] = useState<string | null>(null);
   const [selectedKind, setSelectedKind] = useState<InlineTargetKind>("text");
-  const [areaMode, setAreaMode] = useState(false);
-  const [selectedArea, setSelectedArea] = useState<{ box: { x: number; y: number; w: number; h: number }; t: number } | null>(null);
+  const [graphMode, setGraphMode] = useState<"" | "box" | "tap">("");
+  const [graphTap, setGraphTap] = useState<{ box: { x: number; y: number; w: number; h: number }; t: number; points: GraphPoint[] } | null>(null);
   const [sourceSize, setSourceSize] = useState({ width: 0, height: 0 });
-  const imageInputRef = useRef<HTMLInputElement>(null);
-  const pendingArea = useRef<{ box?: { x: number; y: number; w: number; h: number }; t?: number; replaceId?: string } | null>(null);
   const previewRef = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState<"" | "detect" | "export" | "track" | "prepare">("");
   const [prepareStage, setPrepareStage] = useState<PrepareStage>("check");
@@ -207,7 +205,7 @@ function Index() {
     void wallet.refetch();
     setSrc(url);
     setEdits([]);
-    setSelectedArea(null); setAreaMode(false); setSourceSize({ width: 0, height: 0 });
+    setGraphTap(null); setGraphMode(""); setSourceSize({ width: 0, height: 0 });
     setTapEdit(true); setSelectedInline(null); setSelectedKind("text");
     setRendered(null);
     setSavedSignature(editSignature([]));
@@ -338,25 +336,85 @@ function Index() {
     v.currentTime = e.t0;
   };
 
-  const onPicture = async (file?: File) => {
-    const area = pendingArea.current;
-    pendingArea.current = null;
-    if (!file || !area) return;
+  // Graph curve edit: drag a box over the graph, the bright curve inside is
+  // found automatically and turned into draggable points. When no clear
+  // curve is found, the user taps along the curve by hand instead.
+  const frameCanvas = () => {
+    const v = videoRef.current;
+    if (!v || !v.videoWidth) return null;
+    const c = document.createElement("canvas");
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(v, 0, 0);
+    return { v, c, ctx };
+  };
+
+  const addGraphEdit = (box: { x: number; y: number; w: number; h: number }, t: number,
+    graph: NonNullable<Edit["graph"]>) => {
+    const duration = videoRef.current?.duration;
+    const edit: Edit = {
+      id: crypto.randomUUID(), original: "Graph curve", replacement: "", ...box,
+      start: 0, end: duration || t + 1, t0: t,
+      bg: graph.bg, fg: graph.color, bold: false, enabled: true, graph,
+    };
+    setEdits((p) => [...p, edit]);
+    setGraphMode(""); setGraphTap(null); setTapEdit(true);
+    setSelectedInline(edit.id); setSelectedKind("graph");
+  };
+
+  const onGraphBox = (box: { x: number; y: number; w: number; h: number }) => {
+    const frame = frameCanvas();
+    if (!frame) return;
+    const { v, ctx } = frame;
+    const t = v.currentTime;
+    const x = Math.round(box.x * v.videoWidth), y = Math.round(box.y * v.videoHeight);
+    const w = Math.max(2, Math.round(box.w * v.videoWidth)), h = Math.max(2, Math.round(box.h * v.videoHeight));
+    const crop = ctx.getImageData(x, y, Math.min(w, v.videoWidth - x), Math.min(h, v.videoHeight - y));
+    const found = detectGraphCurve(crop.data, crop.width, crop.height);
     setErr("");
-    try {
-      const image = await loadEditImage(file);
-      if (area.replaceId) { update(area.replaceId, { image, enabled: true }); return; }
-      const { box, t = 0 } = area;
-      if (!box) return;
-      const duration = videoRef.current?.duration;
-      setAreaMode(false);
-      setSelectedArea(null);
-      setEdits((p) => [...p, {
-        id: crypto.randomUUID(), original: "Picture area", replacement: "", ...box,
-        start: 0, end: duration || t + 1, t0: t, bg: "#ffffff", fg: "#000000", bold: false, enabled: true, image,
-        picture: { ...DEFAULT_PICTURE_ADJUSTMENTS },
-      }]);
-    } catch (e) { setErr(e instanceof Error ? e.message : "This picture could not be opened."); }
+    if (found) {
+      addGraphEdit(box, t, {
+        points: found.points, originalPoints: found.points.map(p => ({ ...p })),
+        color: found.color, thickness: found.thickness, bg: found.bg,
+      });
+      return;
+    }
+    // No clear bright curve: tap along it by hand, left to right.
+    setGraphTap({ box, t, points: [] });
+    setGraphMode("tap");
+    setErr("The curve was not found automatically. Tap along the curve from left to right, then press Use these points.");
+  };
+
+  const finishGraphTap = () => {
+    const tap = graphTap;
+    const frame = frameCanvas();
+    if (!tap || !frame || tap.points.length < 3) return;
+    const { v, ctx } = frame;
+    const sorted = [...tap.points].sort((a, z) => a.x - z.x);
+    // Sample the curve colour and background from the tapped frame.
+    let r = 0, g = 0, b = 0, n = 0;
+    for (const p of sorted) {
+      const px = Math.round(p.x * v.videoWidth), py = Math.round(p.y * v.videoHeight);
+      const region = ctx.getImageData(Math.max(0, px - 3), Math.max(0, py - 3), 7, 7).data;
+      for (let i = 0; i < region.length; i += 4) {
+        const rr = region[i] ?? 0, gg = region[i + 1] ?? 0, bb = region[i + 2] ?? 0;
+        if (isCurvePixel(rr, gg, bb)) { r += rr; g += gg; b += bb; n++; }
+      }
+    }
+    const hexOf = (c: number[]) => "#" + c.map(vv => Math.round(vv).toString(16).padStart(2, "0")).join("");
+    const color = n ? hexOf([r / n, g / n, b / n]) : "#ec4899";
+    const corner = ctx.getImageData(Math.round(tap.box.x * v.videoWidth), Math.round(tap.box.y * v.videoHeight), 1, 1).data;
+    const bg = hexOf([corner[0] ?? 0, corner[1] ?? 0, corner[2] ?? 0]);
+    const local = sorted.map(p => ({
+      x: Math.min(1, Math.max(0, (p.x - tap.box.x) / tap.box.w)),
+      y: Math.min(1, Math.max(0, (p.y - tap.box.y) / tap.box.h)),
+    }));
+    setErr("");
+    addGraphEdit(tap.box, tap.t, {
+      points: local, originalPoints: local.map(p => ({ ...p })),
+      color, thickness: 0.014, bg,
+    });
   };
 
   const runSave = async () => {
@@ -454,9 +512,9 @@ function Index() {
                 {busy === "detect" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanText className="h-4 w-4" />}
                 Detect text
               </Button>
-              <Button onClick={() => { videoRef.current?.pause(); setSelectedInline(null); setSelectedArea(null); setAreaMode(!areaMode); }} disabled={!!busy} variant={areaMode ? "default" : "secondary"} aria-pressed={areaMode} className="editor-tool-btn h-11">
-                {areaMode ? <X className="h-4 w-4" /> : <ImagePlus className="h-4 w-4" />}
-                {areaMode ? "Cancel area" : "Replace area with picture"}
+              <Button onClick={() => { videoRef.current?.pause(); setSelectedInline(null); setGraphTap(null); setGraphMode(graphMode ? "" : "box"); }} disabled={!!busy} variant={graphMode ? "default" : "secondary"} aria-pressed={!!graphMode} className="editor-tool-btn h-11">
+                {graphMode ? <X className="h-4 w-4" /> : <ChartSpline className="h-4 w-4" />}
+                {graphMode ? "Cancel graph" : "Edit graph"}
               </Button>
               <Button onClick={() => uploadRef.current?.click()} disabled={!!busy || saving} variant="ghost" className="editor-tool-btn h-11 sm:order-last sm:ml-auto"><Upload />New video</Button>
               <Button onClick={runSave} disabled={!!busy || saving || !dirty} className="editor-tool-btn h-11">
@@ -486,22 +544,24 @@ function Index() {
           <section ref={previewRef} className="min-w-0" aria-label="Video preview">
             <p className="mb-3 flex min-w-0 items-center gap-2 text-sm text-muted-foreground" title={fileRef.current?.name}><MonitorPlay className="size-4 shrink-0 text-primary" /><span className="truncate">{fileRef.current?.name}</span></p>
              {edits.length > 0 && <div className="mb-3 flex flex-wrap items-center gap-2">
-               <Button variant={tapEdit ? "default" : "outline"} size="sm" disabled={!!busy} aria-pressed={tapEdit} onClick={() => { videoRef.current?.pause(); setAreaMode(false); setTapEdit(!tapEdit); if (tapEdit) setSelectedInline(null); }}><MousePointerClick />Tap to edit: {tapEdit ? "On" : "Off"}</Button>
-               <span className="min-w-0 text-xs leading-5 text-muted-foreground">{tapEdit ? "Click any text or bar on the video to edit it right there. Outlines hide while the video plays." : "Outlines hidden — play and seek normally, or turn Tap to edit on."}</span>
+               <Button variant={tapEdit ? "default" : "outline"} size="sm" disabled={!!busy} aria-pressed={tapEdit} onClick={() => { videoRef.current?.pause(); setGraphMode(""); setGraphTap(null); setTapEdit(!tapEdit); if (tapEdit) setSelectedInline(null); }}><MousePointerClick />Tap to edit: {tapEdit ? "On" : "Off"}</Button>
+               <span className="min-w-0 text-xs leading-5 text-muted-foreground">{tapEdit ? "Click any text, bar or graph curve on the video to edit it right there. Outlines hide while the video plays." : "Outlines hidden — play and seek normally, or turn Tap to edit on."}</span>
              </div>}
-             {areaMode && <p className="mb-3 border-l-2 border-primary bg-secondary/50 px-3 py-2 text-sm leading-6">Pause where the part you want to cover is visible, then drag a box over it on the video. Choose a picture next. Use its arrows and zoom to arrange it inside that box, then Save; it appears only while the original area is visible.</p>}
-             {areaMode && selectedArea && <div className="mb-3 space-y-3 border-l-2 border-primary bg-secondary/50 px-3 py-3">
-               <PictureAreaSize box={selectedArea.box} sourceWidth={sourceSize.width} sourceHeight={sourceSize.height} />
-               <Button variant="outline" disabled={!!busy} onClick={() => { pendingArea.current = selectedArea; imageInputRef.current?.click(); }}><ImagePlus />Choose picture</Button>
+             {graphMode === "box" && <p className="mb-3 border-l-2 border-primary bg-secondary/50 px-3 py-2 text-sm leading-6">Pause where the graph is visible, then drag a box around the whole graph on the video. The curve inside becomes draggable points — drag them up or down, then Save; the edited curve follows the whole video.</p>}
+             {graphMode === "tap" && graphTap && <div className="mb-3 flex flex-wrap items-center gap-2 border-l-2 border-primary bg-secondary/50 px-3 py-2 text-sm leading-6">
+               <span>Tap along the curve from left to right ({graphTap.points.length} points).</span>
+               <Button size="sm" disabled={graphTap.points.length < 3} onClick={finishGraphTap}>Use these points</Button>
+               <Button size="sm" variant="ghost" onClick={() => { setGraphMode(""); setGraphTap(null); setErr(""); }}>Cancel</Button>
              </div>}
              <div className="panel editor-viewer overflow-hidden">
                <div className="panel-head editor-viewer-head"><span className="flex items-center gap-2"><span className="live-dot" />Viewer</span><span>{videoInfo}</span></div>
                <div className="relative bg-background">
                  <video ref={videoRef} src={src} controls={false} playsInline className="block max-h-[58svh] w-full object-contain lg:max-h-[78vh]" onLoadedMetadata={(ev) => { const v = ev.currentTarget; setSourceSize({ width: v.videoWidth, height: v.videoHeight }); setVideoInfo(`${v.videoWidth} × ${v.videoHeight} · ${fmt(v.duration)}`); }} />
                  <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
-                  {areaMode && !busy && <AreaSelector videoRef={videoRef} onSelect={(box) => { const v = videoRef.current; setSelectedArea({ box, t: v?.currentTime ?? 0 }); }} />}
-                  {tapEdit && !areaMode && !busy && edits.length > 0 && <InlineTextOverlay videoRef={videoRef} edits={edits} selectedId={selectedInline} selectedKind={selectedKind} onSelect={selectInline} onBarChange={(id, barAdjustments) => update(id, { barAdjustments, enabled: true, barOn: true })} />}
-                  {inlineEdit && tapEdit && !areaMode && !busy && <InlineEditPopup key={`${inlineEdit.id}-${selectedKind}`} edit={inlineEdit} focus={selectedKind}
+                  {graphMode === "box" && !busy && <AreaSelector videoRef={videoRef} onSelect={onGraphBox} />}
+                  {graphMode === "tap" && graphTap && !busy && <GraphTapOverlay videoRef={videoRef} box={graphTap.box} points={graphTap.points} onTap={(point) => setGraphTap({ ...graphTap, points: [...graphTap.points, point] })} />}
+                  {tapEdit && !graphMode && !busy && edits.length > 0 && <InlineTextOverlay videoRef={videoRef} edits={edits} selectedId={selectedInline} selectedKind={selectedKind} onSelect={selectInline} onBarChange={(id, barAdjustments) => update(id, { barAdjustments, enabled: true, barOn: true })} />}
+                  {inlineEdit && !inlineEdit.graph && tapEdit && !graphMode && !busy && <InlineEditPopup key={`${inlineEdit.id}-${selectedKind}`} edit={inlineEdit} focus={selectedKind}
                     status={!inlineEdit.enabled ? "Original kept" : saving ? "Scanning…" : dirty ? "Preview live · Save" : "Saved ✓"}
                     sourceWidth={sourceSize.width} sourceHeight={sourceSize.height} videoRef={videoRef}
                     onPatch={(patch) => { update(inlineEdit.id, patch); showEditPreview(inlineEdit); }}
@@ -509,21 +569,24 @@ function Index() {
                     onClose={() => setSelectedInline(null)}
                     onTiming={(which) => update(inlineEdit.id, which === "start"
                       ? { start: videoRef.current?.currentTime ?? 0, track: undefined }
-                      : { end: videoRef.current?.currentTime ?? inlineEdit.end, track: undefined })}
-                    onChangePicture={() => { pendingArea.current = { replaceId: inlineEdit.id }; imageInputRef.current?.click(); }} />}
+                      : { end: videoRef.current?.currentTime ?? inlineEdit.end, track: undefined })} />}
+                  {inlineEdit?.graph && tapEdit && !graphMode && !busy && <GraphEditor key={inlineEdit.id} edit={inlineEdit} videoRef={videoRef}
+                    status={!inlineEdit.enabled ? "Original kept" : saving ? "Scanning…" : dirty ? "Preview live · Save" : "Saved ✓"}
+                    onPatch={(patch) => update(inlineEdit.id, patch)}
+                    onRemove={() => { setEdits((p) => p.filter((x) => x.id !== inlineEdit.id)); setSelectedInline(null); }}
+                    onClose={() => setSelectedInline(null)} />}
                </div>
                <VideoPreviewControls videoRef={videoRef} disabled={!!busy} src={src} />
             </div>
             <div className="editor-checklist mt-5 text-sm leading-6">
               <h2 className="flex items-center gap-2 font-bold"><HelpCircle className="size-4 text-primary" />Your editing checklist</h2>
-              <ol className="mt-2 list-decimal space-y-2 pl-5 text-muted-foreground"><li>Pause on clear text and click <strong className="text-foreground">Detect text</strong>.</li><li>Click a text <strong className="text-foreground">on the video</strong> and type the new text right there. Click the next text and repeat — edit everything, then Save once.</li><li>For a percentage, the bar becomes exactly that long. Click the <strong className="text-foreground">bar itself</strong> for blur, dark, thickness and left/right options.</li><li>Need changes on another screen? Move the video there and click <strong className="text-foreground">Detect text</strong> again — no need to save first.</li><li>Click <strong className="text-foreground">Save</strong> once for all screens, then play and check the whole recording.</li><li><strong className="text-foreground">Export video · Free</strong>, then download your MP4.</li></ol>
+              <ol className="mt-2 list-decimal space-y-2 pl-5 text-muted-foreground"><li>Pause on clear text and click <strong className="text-foreground">Detect text</strong>.</li><li>Click a text <strong className="text-foreground">on the video</strong> and type the new text right there. Click the next text and repeat — edit everything, then Save once.</li><li>For a percentage, the bar becomes exactly that long. Click the <strong className="text-foreground">bar itself</strong> for blur, dark, thickness and left/right options.</li><li>For a <strong className="text-foreground">graph curve</strong>, click <strong className="text-foreground">Edit graph</strong>, drag a box around the graph, then drag the curve points up or down. Save once and the edited curve follows the whole video.</li><li>Need changes on another screen? Move the video there and click <strong className="text-foreground">Detect text</strong> again — no need to save first.</li><li>Click <strong className="text-foreground">Save</strong> once for all screens, then play and check the whole recording.</li><li><strong className="text-foreground">Export video · Free</strong>, then download your MP4.</li></ol>
             </div>
           </section>
 
           </div>
         </div>
       )}
-      <input ref={imageInputRef} type="file" accept="image/*" className="hidden" aria-label="Replacement picture" onChange={(e) => { void onPicture(e.target.files?.[0]); e.target.value = ""; }} />
       <input ref={uploadRef} type="file" accept="video/*,.mp4,.mov,.m4v,.webm,.mkv,.avi,.3gp,.flv,.wmv,.ts,.mts,.hevc" disabled={!!busy} className="hidden" aria-label="Video file" onChange={(e) => { chooseFile(e.target.files?.[0]); e.target.value = ""; }} />
       <AlertDialog open={Boolean(pendingUpload)} onOpenChange={open => { if (!open && !busyRef.current) setPendingUpload(null); }}>
         <AlertDialogContent className="max-h-[90svh] w-[calc(100%-2rem)] overflow-y-auto rounded-[1.1rem] border-[#EAE6F5]">

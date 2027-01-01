@@ -2,6 +2,9 @@ import { openTrackingFrames } from "./tracking-frames";
 import { compileTextMatcher } from "./text-matcher";
 import { resolveBarAdjustments, type BarAdjustments } from "./bar-adjustments";
 import { pictureLayout, type PictureAdjustments } from "./picture-adjustments";
+import { drawGraphCurve, eraseGraphCurve, type GraphEditData } from "./graph-edit";
+
+export type { GraphEditData, GraphPoint } from "./graph-edit";
 
 export type Edit = {
   id: string;
@@ -38,6 +41,8 @@ export type Edit = {
   image?: string;
   /** Position and zoom within the selected picture area; never changes its tracking geometry. */
   picture?: PictureAdjustments;
+  /** Graph-curve edit covering this box; points are fractions of the box. */
+  graph?: GraphEditData;
 };
 
 /** Uploaded replacement pictures, keyed by Edit.image. Kept out of Edit so signatures stay small. */
@@ -246,6 +251,7 @@ export function analyzeBox(ctx: CanvasRenderingContext2D, W: number, H: number, 
 }
 
 const patches = new WeakMap<Edit, { w: number; h: number; input: Uint8ClampedArray; image: ImageData }>();
+const graphPatches = new WeakMap<Edit, { w: number; h: number; input: Uint8ClampedArray; image: ImageData }>();
 
 /**
  * Removes only the letters of the original text and rebuilds those pixels from
@@ -520,6 +526,47 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
     if (!pos) continue;
     e = { ...e, x: pos.x, y: pos.y };
     const bw = e.w * W, bh = e.h * H;
+    if (e.graph) {
+      const ax = Math.round(e.x * W), ay = Math.round(e.y * H);
+      const aw = Math.round((e.x + e.w) * W) - ax, ah = Math.round((e.y + e.h) * H) - ay;
+      if (aw <= 2 || ah <= 2 || ax + aw <= 0 || ay + ah <= 0 || ax >= W || ay >= H) continue;
+      // Erase the recorded curve from the clean frame (cached while the frame
+      // barely changes, like text patches, so export does not flicker), then
+      // draw the edited curve. The same path serves preview, Save and Export,
+      // and posAt() above already followed the graph box through the video.
+      const cx = Math.max(0, ax), cy = Math.max(0, ay);
+      const cw = Math.min(W, ax + aw) - cx, ch = Math.min(H, ay + ah) - cy;
+      if (src && cw > 2 && ch > 2) {
+        const input = src.getImageData(cx, cy, cw, ch).data;
+        const cached = graphPatches.get(key);
+        let unchanged = false;
+        if (cached?.w === cw && cached.h === ch && cached.input.length === input.length) {
+          let delta = 0, samples = 0;
+          for (let i = 0; i < input.length; i += 16) { delta += Math.abs((input[i] ?? 0) - (cached.input[i] ?? 0)); samples++; }
+          unchanged = samples > 0 && delta / samples < 1.5;
+        }
+        let patch = cached?.image;
+        if (!unchanged || !patch) {
+          patch = ctx.createImageData(cw, ch);
+          // Erase in box coordinates even when part of the box is off-frame:
+          // build the full box, then blit the visible slice.
+          const full = new Uint8ClampedArray(aw * ah * 4);
+          const fullOut = new Uint8ClampedArray(aw * ah * 4);
+          for (let row = 0; row < ch; row++)
+            full.set(input.subarray(row * cw * 4, (row + 1) * cw * 4), ((cy - ay + row) * aw + (cx - ax)) * 4);
+          eraseGraphCurve(full, fullOut, aw, ah, e.graph);
+          for (let row = 0; row < ch; row++)
+            patch.data.set(fullOut.subarray(((cy - ay + row) * aw + (cx - ax)) * 4, ((cy - ay + row) * aw + (cx - ax) + cw) * 4), row * cw * 4);
+          graphPatches.set(key, { w: cw, h: ch, input: new Uint8ClampedArray(input), image: patch });
+        }
+        ctx.putImageData(patch, cx, cy);
+      } else {
+        ctx.fillStyle = e.graph.bg;
+        ctx.fillRect(ax, ay, aw, ah);
+      }
+      drawGraphCurve(ctx, e.graph, ax, ay, aw, ah);
+      continue;
+    }
     if (e.image) {
       const img = editImages.get(e.image);
       if (!img) continue;
@@ -897,7 +944,7 @@ export async function trackEdits(src: string, edits: Edit[], fps: number, onProg
       if (dev < 3) continue;
       // Pictures require closer pixel agreement than letters: a relaxed text-shape
       // match must never paint an uploaded picture over another screen.
-      const thr = e.image ? Math.max(4, dev * 0.16) : Math.max(10, dev * 0.3);
+      const thr = e.image ? Math.max(4, dev * 0.16) : Math.max(10, dev * 0.3); // graph boxes track like text, never picture-strict
       items.push({ e, matcher: compileTextMatcher(tpl, tw, th, f0.w), tx, thr, px: tx, py: ty, seen: false, pts: [], vx: 0, vy: 0, lt: -1 });
     }
   } finally { await templateReader?.close().catch(() => {}); }
@@ -949,7 +996,7 @@ export async function trackEdits(src: string, edits: Edit[], fps: number, onProg
       // Text still absent and its whole column unchanged: same answer, skip the costly search.
       const tw = Math.round((it.e.context ?? it.e).w * f.w);
       const sinceSeen = it.lt >= 0 ? frameTime - it.lt : Infinity;
-      if (!it.e.image && !it.seen && sinceSeen > 0.5 && last && !last.v && prior && columnSame(f.g, prior, f.w, f.h, it.tx - 12, it.tx + tw + 12)) { it.pts.push({ ...last, t: frameTime }); continue; }
+      if (!it.e.image && !it.e.graph && !it.seen && sinceSeen > 0.5 && last && !last.v && prior && columnSame(f.g, prior, f.w, f.h, it.tx - 12, it.tx + tw + 12)) { it.pts.push({ ...last, t: frameTime }); continue; }
       // Predict where scrolling/sliding has carried the text. Keep predicting
       // for half a second after a dropout so a slide can be reacquired along
       // its motion instead of only in the original column.
@@ -957,7 +1004,7 @@ export async function trackEdits(src: string, edits: Edit[], fps: number, onProg
         ? { x: Math.round(it.px + it.vx * Math.min(sinceSeen, .35)), y: Math.round(it.py + it.vy * Math.min(sinceSeen, .35)) }
         : undefined;
       // The full-column shape recovery is the slow part; while text is absent run it every other frame.
-      let best = it.matcher.find(f, { x: it.px, y: it.py }, it.tx, it.seen, it.thr, it.seen || k % 2 === 0, !it.e.image, { predicted, pictureArea: !!it.e.image });
+      let best = it.matcher.find(f, { x: it.px, y: it.py }, it.tx, it.seen, it.thr, it.seen || k % 2 === 0, !it.e.image && !it.e.graph, { predicted, pictureArea: !!it.e.image || !!it.e.graph });
       // A picture area already on screen may blur while scrolling: accept a looser match,
       // but only right next to where it just was, never somewhere else in the video.
       if (best.s > it.thr && it.e.image && it.seen) {
@@ -969,7 +1016,7 @@ export async function trackEdits(src: string, edits: Edit[], fps: number, onProg
       if (ok) {
         // Sub-pixel position so replacements do not jitter up and down by a tracking pixel.
         const th = Math.round((it.e.context ?? it.e).h * f.h);
-        const r = it.matcher.refine(f, best.x, best.y, !!it.e.image || best.x < 0 || best.y < 0 || best.x + tw > f.w || best.y + th > f.h);
+        const r = it.matcher.refine(f, best.x, best.y, !!it.e.image || !!it.e.graph || best.x < 0 || best.y < 0 || best.x + tw > f.w || best.y + th > f.h);
         sx += r.dx; sy += r.dy;
         if (it.seen && sinceSeen > 0 && sinceSeen <= 0.12) {
           const nvx = (sx - it.px) / sinceSeen, nvy = (sy - it.py) / sinceSeen;

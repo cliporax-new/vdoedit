@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, Check, ImagePlus, Minus, Plus, RotateCcw, SlidersHorizontal, Trash2, X } from "lucide-react";
-import { editImages, type Edit } from "@/lib/text-edit";
-import { clampTextScale, hasInlineAdjustments, hitInlineTarget, inlineBarBoxes, inlineBoxes, normalizePercentReplacement, nudgeOffset, percentInputValue, percentReplacement, popupPlacement, type InlineTargetKind } from "@/lib/inline-edit";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bold, Check, Minus, Plus, RotateCcw, SlidersHorizontal, Trash2, X } from "lucide-react";
+import type { Edit } from "@/lib/text-edit";
+import { clampTextScale, hasInlineAdjustments, hitGraphBox, hitInlineTarget, inlineBarBoxes, inlineBoxes, inlineGraphBoxes, normalizePercentReplacement, nudgeOffset, percentInputValue, percentReplacement, popupPlacement, type InlineTargetKind } from "@/lib/inline-edit";
 import { dragBar, pinchBar, resizeBar, type Point } from "@/lib/bar-gestures";
 import { resolveBarAdjustments, type BarAdjustments } from "@/lib/bar-adjustments";
 import { BarAdjustmentControls } from "@/components/bar-adjustment-controls";
-import { PictureAdjustmentControls } from "@/components/picture-adjustment-controls";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -47,7 +46,8 @@ export function InlineTextOverlay({ videoRef, edits, selectedId, selectedKind, o
   if (!frame.width || !frame.height || frame.playing) return null;
   const boxes = inlineBoxes(edits, frame.time);
   const bars = inlineBarBoxes(edits, frame.time, frame.width, frame.height);
-  if (!boxes.length && !bars.length) return null;
+  const graphs = inlineGraphBoxes(edits, frame.time);
+  if (!boxes.length && !bars.length && !graphs.length) return null;
   const W = frame.width, H = frame.height;
   const toPoint = (e: PointerEvent<SVGSVGElement>): Point | null => {
     const matrix = e.currentTarget.getScreenCTM();
@@ -59,6 +59,10 @@ export function InlineTextOverlay({ videoRef, edits, selectedId, selectedKind, o
     const p = toPoint(e);
     if (!p) return null;
     const displayScale = Math.max(1, e.currentTarget.clientWidth);
+    // The curve itself is the graph's tap target; labels inside the graph
+    // box still open their own text editor.
+    const graph = hitGraphBox(graphs, p.x / W, p.y / H, 22 / Math.max(1, e.currentTarget.clientHeight) + 10 / H);
+    if (graph) return { kind: "graph" as const, edit: graph.edit };
     return hitInlineTarget(boxes, bars, p.x / W, p.y / H,
       14 / displayScale + 8 / W, 10 / H, 16 / Math.max(1, e.currentTarget.clientHeight) + 8 / H);
   };
@@ -123,12 +127,26 @@ export function InlineTextOverlay({ videoRef, edits, selectedId, selectedKind, o
   const selectedBar = selectedKind === "bar" ? bars.find(b => b.edit.id === selectedId) : undefined;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="group"
-      aria-label="Click a text or a bar on the video to edit it"
+      aria-label="Click a text, a bar or a graph curve on the video to edit it"
       data-testid="inline-text-overlay"
       className="absolute inset-0 h-full w-full touch-none select-none"
       style={{ cursor: hover ? "pointer" : "default" }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
       onPointerLeave={() => setHover(null)}>
+      {graphs.map(({ edit, x, y, w, h }) => {
+        const selected = edit.id === selectedId && selectedKind === "graph";
+        const hovered = hover?.id === edit.id && hover.kind === "graph";
+        return (
+          <rect key={`graph-${edit.id}`} pointerEvents="none" data-testid="inline-graph-outline"
+            x={x * W} y={y * H} width={Math.max(2, w * W)} height={Math.max(2, h * H)} rx={6}
+            fill={selected ? "rgba(124,58,237,0.08)" : hovered ? "rgba(124,58,237,0.06)" : "rgba(124,58,237,0.02)"}
+            stroke={edit.enabled ? "#059669" : "#7C3AED"}
+            strokeOpacity={selected ? 1 : hovered ? 0.95 : edit.enabled ? 0.7 : 0.5}
+            strokeWidth={selected ? 2 : hovered ? 1.5 : 1}
+            strokeDasharray={selected ? undefined : "5 4"}
+            vectorEffect="non-scaling-stroke" />
+        );
+      })}
       {bars.map(({ edit, x, y, w, h }) => {
         const selected = edit.id === selectedId && selectedKind === "bar";
         const hovered = hover?.id === edit.id && hover.kind === "bar";
@@ -187,7 +205,6 @@ type PopupProps = {
   onPatch: (patch: Partial<Edit>) => void;
   onRemove: () => void;
   onClose: () => void;
-  onChangePicture: () => void;
   onTiming: (which: "start" | "end") => void;
 };
 
@@ -196,7 +213,7 @@ type PopupProps = {
  * the video. Type, Done, click the next text, repeat — then Save once.
  * Everything the old side list had lives in here under Adjust.
  */
-export function InlineEditPopup({ edit, focus, status, sourceWidth, sourceHeight, videoRef, onPatch, onRemove, onClose, onChangePicture, onTiming }: PopupProps) {
+export function InlineEditPopup({ edit, focus, status, sourceWidth, sourceHeight, videoRef, onPatch, onRemove, onClose, onTiming }: PopupProps) {
   const [adjustOpen, setAdjustOpen] = useState(false);
   const barFocus = focus === "bar" && !!edit.bar && !edit.image;
   const [percentRaw, setPercentRaw] = useState(() => percentInputValue(edit));
@@ -288,12 +305,6 @@ export function InlineEditPopup({ edit, focus, status, sourceWidth, sourceHeight
           <p className="-mt-1 text-xs leading-5 text-muted-foreground">Bar length follows this percentage exactly.</p>
           <BarAdjustmentControls compact {...(edit.barAdjustments ? { value: edit.barAdjustments } : {})} disabled={edit.barOn === false}
             onChange={barAdjustments => onPatch({ barAdjustments, enabled: true, barOn: true })} />
-        </div>
-      ) : edit.image ? (
-        <div className="space-y-2">
-          <img src={editImages.get(edit.image)?.src} alt="Replacement picture" className="max-h-24 rounded border border-border bg-background object-contain" />
-          <Button variant="outline" size="sm" className="h-10" onClick={onChangePicture}><ImagePlus />Change picture</Button>
-          <PictureAdjustmentControls {...(edit.picture ? { value: edit.picture } : {})} onChange={picture => onPatch({ picture, enabled: true })} />
         </div>
       ) : (
         <>
