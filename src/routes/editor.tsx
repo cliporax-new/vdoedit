@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Upload, ScanText, Download, Trash2, Loader2, Save, Bold, Hand, Check, RotateCcw, Film, SlidersHorizontal, MonitorPlay, MapPin, HelpCircle, Wallet, ImagePlus, X, MousePointerClick } from "lucide-react";
+import { Upload, ScanText, Download, Loader2, Save, Hand, Check, RotateCcw, Film, MonitorPlay, HelpCircle, Wallet, ImagePlus, X, MousePointerClick } from "lucide-react";
 import { detectText } from "@/lib/detect-text.functions";
 import { drawEdits, analyzeBox, detectBar, parsePercent, loadEditImage, editImages, sortEditsReadingOrder, sortReadingOrder, sanitizeBoxes, dedupeBoxes, type Edit } from "@/lib/text-edit";
 import { AreaSelector } from "@/components/area-selector";
@@ -13,7 +13,6 @@ import { APP_NAME } from "@/lib/brand";
 import { deliverVideo } from "@/lib/download-file";
 import { prepareVideo, type PrepareStage } from "@/lib/prepare-video";
 import { VideoPreviewControls } from "@/components/video-preview-controls";
-import { BarAdjustmentControls } from "@/components/bar-adjustment-controls";
 import { BarDirectEditor } from "@/components/bar-direct-editor";
 import { DEFAULT_BAR_ADJUSTMENTS } from "@/lib/bar-adjustments";
 import { useSession } from "@/hooks/use-session";
@@ -24,13 +23,9 @@ import { EditorWorkflow } from "@/components/editor-workflow";
 import { Link } from "@tanstack/react-router";
 import { preparePaidUpload } from "@/lib/paid-upload";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter } from "@/components/ui/alert-dialog";
-import { Switch } from "@/components/ui/switch";
-import { Input } from "@/components/ui/input";
-import { EditSearch } from "@/components/edit-search";
-import { PictureAdjustmentControls } from "@/components/picture-adjustment-controls";
 import { DEFAULT_PICTURE_ADJUSTMENTS } from "@/lib/picture-adjustments";
 import { PictureAreaSize } from "@/components/picture-area-size";
-import { InlineEditPanel, InlineTextOverlay } from "@/components/inline-text-editor";
+import { InlineEditPopup, InlineTextOverlay } from "@/components/inline-text-editor";
 
 export const Route = createFileRoute("/editor")({
   head: () => ({
@@ -84,7 +79,6 @@ function Index() {
   const [videoInfo, setVideoInfo] = useState("");
   const [exportMode, setExportMode] = useState<"fast" | "compatible">("fast");
   const [edits, setEdits] = useState<Edit[]>([]);
-  const [searchSelection, setSearchSelection] = useState<string | null>(null);
   const [directBars, setDirectBars] = useState(false);
   const [tapEdit, setTapEdit] = useState(true);
   const [selectedInline, setSelectedInline] = useState<string | null>(null);
@@ -216,7 +210,6 @@ function Index() {
     setSrc(url);
     setEdits([]);
     setSelectedArea(null); setAreaMode(false); setSourceSize({ width: 0, height: 0 });
-    setSearchSelection(null);
     setDirectBars(false); setSelectedBar(null);
     setTapEdit(true); setSelectedInline(null);
     setRendered(null);
@@ -412,27 +405,8 @@ function Index() {
   };
 
   const active = edits.filter((e) => e.enabled).length;
-  const jumpToEdit = (id: string) => {
-    if (busyRef.current) return;
-    const edit = editsRef.current.find(e => e.id === id);
-    if (!edit) return;
-    const video = videoRef.current;
-    if (video) {
-      video.pause();
-      video.currentTime = edit.t0 ?? edit.start;
-    }
-    setSearchSelection(id);
-    setSelectedInline(id);
-    const input = document.getElementById(`replacement-${id}`);
-    document.getElementById(`edit-card-${id}`)?.scrollIntoView({ block: "center", behavior: "instant" });
-    if (input instanceof HTMLInputElement) {
-      input.focus({ preventScroll: true });
-      input.select();
-    }
-  };
   const selectInline = (id: string | null) => {
     setSelectedInline(id);
-    setSearchSelection(id);
     if (!id) return;
     const edit = editsRef.current.find(e => e.id === id);
     const v = videoRef.current;
@@ -476,7 +450,7 @@ function Index() {
       ) : (
         <div className="mx-auto max-w-[1600px]">
             <div className="editor-toolbar space-y-3 px-4 py-4 sm:px-6">
-              <EditorWorkflow step={edits.length === 0 ? 1 : !active ? 2 : dirty ? 3 : 4} hint={saving ? "Saving in the background. Keep this tab open — you can move to another screen, detect and edit more meanwhile." : busy === "export" ? "Rendering your edited video. Keep this tab open; a download button appears when it's ready." : edits.length === 0 ? "Pause the video where the text is clear, then click Detect text." : !active ? "Tap any text directly on the video to edit it there — or find it in Text replacements. Typing turns the edit on." : dirty ? "Preview is live. Edit as many screens as you like, then click Save once so replacements follow the whole video before export." : downloadReady ? "Click Download ready video to save the MP4 to your device. No extra charge." : "Click Export video · Free. When it finishes, click Download ready video."} />
+              <EditorWorkflow step={edits.length === 0 ? 1 : !active ? 2 : dirty ? 3 : 4} hint={saving ? "Saving in the background. Keep this tab open — you can move to another screen, detect and edit more meanwhile." : busy === "export" ? "Rendering your edited video. Keep this tab open; a download button appears when it's ready." : edits.length === 0 ? "Pause the video where the text is clear, then click Detect text." : !active ? "Click any text directly on the video and edit it right there. Edit each one, then Save." : dirty ? "Preview is live. Edit as many screens as you like, then click Save once so replacements follow the whole video before export." : downloadReady ? "Click Download ready video to save the MP4 to your device. No extra charge." : "Click Export video · Free. When it finishes, click Download ready video."} />
              <div className="editor-actions grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               <Button onClick={runDetect} disabled={!!busy} className="editor-tool-btn h-11" variant="secondary">
                 {busy === "detect" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanText className="h-4 w-4" />}
@@ -491,6 +465,7 @@ function Index() {
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 {saving ? `Saving ${Math.round(progress * 100)}%` : "Save"}
               </Button>
+              {active > 0 && <span className="flex items-center text-xs font-semibold text-primary">{active} edit{active === 1 ? "" : "s"}</span>}
               <Button onClick={exportVideo} disabled={!!busy || saving || active === 0 || dirty} variant="outline" className="editor-tool-btn h-11">
                 {busy === "export" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                 {busy === "export" ? `Export ${Math.round(progress * 100)}%` : downloadReady ? "Download ready video" : "Export video · Free"}
@@ -509,12 +484,12 @@ function Index() {
              </div>
              {err && <p role="alert" className="break-words text-sm text-destructive">{err}</p>}
             </div>
-          <div className="grid min-w-0 gap-6 p-4 sm:p-6 min-[900px]:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_420px]">
-          <section ref={previewRef} className="min-w-0 min-[900px]:sticky min-[900px]:top-24 min-[900px]:self-start" aria-label="Video preview">
+          <div className="mx-auto w-full max-w-[1150px] p-4 sm:p-6">
+          <section ref={previewRef} className="min-w-0" aria-label="Video preview">
             <p className="mb-3 flex min-w-0 items-center gap-2 text-sm text-muted-foreground" title={fileRef.current?.name}><MonitorPlay className="size-4 shrink-0 text-primary" /><span className="truncate">{fileRef.current?.name}</span></p>
              {edits.length > 0 && <div className="mb-3 flex flex-wrap items-center gap-2">
                <Button variant={tapEdit ? "default" : "outline"} size="sm" disabled={!!busy} aria-pressed={tapEdit} onClick={() => { videoRef.current?.pause(); setDirectBars(false); setAreaMode(false); setTapEdit(!tapEdit); if (tapEdit) setSelectedInline(null); }}><MousePointerClick />Tap to edit: {tapEdit ? "On" : "Off"}</Button>
-               <span className="min-w-0 text-xs leading-5 text-muted-foreground">{tapEdit ? "Tap any boxed text on the video to edit it there. Boxes hide while the video plays." : "Boxes hidden — play and seek normally, or turn Tap to edit on."}</span>
+               <span className="min-w-0 text-xs leading-5 text-muted-foreground">{tapEdit ? "Click any text on the video to edit it right there. Outlines hide while the video plays." : "Outlines hidden — play and seek normally, or turn Tap to edit on."}</span>
              </div>}
              {edits.some(e => e.bar && e.barOn !== false) && <div className="mb-3 flex flex-wrap items-center gap-2">
                <Button variant={directBars ? "default" : "outline"} size="sm" disabled={!!busy} aria-pressed={directBars} onClick={() => { videoRef.current?.pause(); setDirectBars(!directBars); }}><Hand />{directBars ? "Direct mode on" : "Direct bar edit"}</Button>
@@ -533,85 +508,31 @@ function Index() {
              <div className="panel editor-viewer overflow-hidden">
                <div className="panel-head editor-viewer-head"><span className="flex items-center gap-2"><span className="live-dot" />Viewer</span><span>{videoInfo}</span></div>
                <div className="relative bg-background">
-                 <video ref={videoRef} src={src} controls={false} playsInline className="block max-h-[45svh] w-full object-contain lg:max-h-[72vh]" onLoadedMetadata={(ev) => { const v = ev.currentTarget; setSourceSize({ width: v.videoWidth, height: v.videoHeight }); setVideoInfo(`${v.videoWidth} × ${v.videoHeight} · ${fmt(v.duration)}`); }} />
+                 <video ref={videoRef} src={src} controls={false} playsInline className="block max-h-[58svh] w-full object-contain lg:max-h-[78vh]" onLoadedMetadata={(ev) => { const v = ev.currentTarget; setSourceSize({ width: v.videoWidth, height: v.videoHeight }); setVideoInfo(`${v.videoWidth} × ${v.videoHeight} · ${fmt(v.duration)}`); }} />
                  <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
                   {areaMode && !busy && <AreaSelector videoRef={videoRef} onSelect={(box) => { const v = videoRef.current; setSelectedArea({ box, t: v?.currentTime ?? 0 }); }} />}
                   {directBars && !busy && <BarDirectEditor videoRef={videoRef} edits={edits} selectedId={selectedBar} onSelect={setSelectedBar} onChange={(id, barAdjustments) => update(id, { barAdjustments, enabled: true })} />}
                   {tapEdit && !areaMode && !directBars && !busy && edits.length > 0 && <InlineTextOverlay videoRef={videoRef} edits={edits} selectedId={selectedInline} onSelect={selectInline} />}
+                  {inlineEdit && tapEdit && !areaMode && !directBars && !busy && <InlineEditPopup key={inlineEdit.id} edit={inlineEdit}
+                    status={!inlineEdit.enabled ? "Original kept" : saving ? "Scanning…" : dirty ? "Preview live · Save" : "Saved ✓"}
+                    sourceWidth={sourceSize.width} sourceHeight={sourceSize.height} videoRef={videoRef}
+                    onPatch={(patch) => { update(inlineEdit.id, patch); showEditPreview(inlineEdit); }}
+                    onRemove={() => { setEdits((p) => p.filter((x) => x.id !== inlineEdit.id)); setSelectedInline(null); }}
+                    onClose={() => setSelectedInline(null)}
+                    onEditBar={() => { videoRef.current?.pause(); setSelectedBar(inlineEdit.id); setDirectBars(true); }}
+                    onTiming={(which) => update(inlineEdit.id, which === "start"
+                      ? { start: videoRef.current?.currentTime ?? 0, track: undefined }
+                      : { end: videoRef.current?.currentTime ?? inlineEdit.end, track: undefined })}
+                    onChangePicture={() => { pendingArea.current = { replaceId: inlineEdit.id }; imageInputRef.current?.click(); }} />}
                </div>
                <VideoPreviewControls videoRef={videoRef} disabled={!!busy} src={src} />
             </div>
-            {inlineEdit && <InlineEditPanel key={inlineEdit.id} edit={inlineEdit} index={edits.findIndex(e => e.id === inlineEdit.id)}
-              status={!inlineEdit.enabled ? "Original kept" : saving ? "Scanning…" : dirty ? "Preview live · press Save" : "Saved ✓"}
-              sourceWidth={sourceSize.width} sourceHeight={sourceSize.height}
-              onPatch={(patch) => { update(inlineEdit.id, patch); showEditPreview(inlineEdit); }}
-              onRemove={() => { setEdits((p) => p.filter((x) => x.id !== inlineEdit.id)); setSelectedInline(null); setSearchSelection(null); }}
-              onClose={() => { setSelectedInline(null); setSearchSelection(null); }}
-              onEditBar={() => { videoRef.current?.pause(); setSelectedBar(inlineEdit.id); setDirectBars(true); previewRef.current?.scrollIntoView({ block: "center", behavior: "instant" }); }}
-              onChangePicture={() => { pendingArea.current = { replaceId: inlineEdit.id }; imageInputRef.current?.click(); }} />}
             <div className="editor-checklist mt-5 text-sm leading-6">
               <h2 className="flex items-center gap-2 font-bold"><HelpCircle className="size-4 text-primary" />Your editing checklist</h2>
-              <ol className="mt-2 list-decimal space-y-2 pl-5 text-muted-foreground"><li>Pause on clear text and click <strong className="text-foreground">Detect text</strong>.</li><li>Tap a boxed text <strong className="text-foreground">on the video</strong> and type in <strong className="text-foreground">Replace with</strong> — or use the list. Leave other text unchanged.</li><li>For a percentage, keep <strong className="text-foreground">Match bar to %</strong> on. Bar adjustments are optional.</li><li>Need changes on another screen? Move the video there and click <strong className="text-foreground">Detect text</strong> again — no need to save first.</li><li>Click <strong className="text-foreground">Save</strong> once for all screens, then play and check the whole recording.</li><li><strong className="text-foreground">Export video · Free</strong>, then download your MP4.</li></ol>
+              <ol className="mt-2 list-decimal space-y-2 pl-5 text-muted-foreground"><li>Pause on clear text and click <strong className="text-foreground">Detect text</strong>.</li><li>Click a text <strong className="text-foreground">on the video</strong> and type the new text right there. Click the next text and repeat — edit everything, then Save once.</li><li>For a percentage, keep <strong className="text-foreground">Match bar to %</strong> on. Bar adjustments are optional.</li><li>Need changes on another screen? Move the video there and click <strong className="text-foreground">Detect text</strong> again — no need to save first.</li><li>Click <strong className="text-foreground">Save</strong> once for all screens, then play and check the whole recording.</li><li><strong className="text-foreground">Export video · Free</strong>, then download your MP4.</li></ol>
             </div>
           </section>
 
-          <aside className="min-w-0 self-start" aria-label="Text replacements">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3"><h2 className="flex items-center gap-2 font-bold"><SlidersHorizontal className="size-4 text-primary" />Text replacements <span className="text-muted-foreground">{edits.length}</span></h2><span className="text-sm font-semibold text-primary">{active} active</span></div>
-            <p className="py-3 text-sm leading-6 text-muted-foreground">Tap a text on the video to edit it there, or choose it below. Both stay in sync. Clear the field to remove text; turn an edit off to keep the original.</p>
-            <EditSearch key={src} edits={edits} disabled={!!busy} onSelect={jumpToEdit} />
-            <div className="space-y-4">
-            {edits.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No text detected yet. Pause on a frame and press Detect text.</p>}
-              {edits.map((e, i) => (
-                <fieldset id={`edit-card-${e.id}`} disabled={!!busy} key={e.id} className={`editor-edit-card min-w-0 scroll-mt-24 space-y-3 p-4 transition-colors sm:p-5 ${searchSelection === e.id ? "border-primary ring-2 ring-primary/30" : e.enabled ? "border-primary/60" : ""}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="min-w-0 break-words text-sm font-semibold leading-6 text-foreground"><span className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground"><span className="grid size-6 place-items-center rounded bg-secondary font-bold text-secondary-foreground">{String(i + 1).padStart(2, "0")}</span>Original text</span>{e.original}</p>
-                     <Button variant="ghost" size="icon" aria-label={`Remove ${e.original}`} onClick={() => { setEdits((p) => p.filter((x) => x.id !== e.id)); if (selectedInline === e.id) { setSelectedInline(null); setSearchSelection(null); } }} className="shrink-0 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
-                  </div>
-                  <Button variant="ghost" size="sm" className="h-9 px-0 text-primary" onClick={async () => { const v = videoRef.current; if (!v) return; v.pause(); await seekTo(v, e.t0 ?? e.start); previewRef.current?.scrollIntoView({ block: "start", behavior: "instant" }); }}><MapPin className="size-3.5" />Show in video · {fmt(e.t0 ?? e.start)}</Button>
-                  {e.image ? <div className="space-y-2">
-                    <p className="text-sm font-semibold">New picture</p>
-                    <PictureAreaSize box={e} sourceWidth={sourceSize.width} sourceHeight={sourceSize.height} />
-                    <img src={editImages.get(e.image)?.src} alt="Replacement picture" className="max-h-32 rounded border border-border bg-background object-contain" />
-                    <Button variant="outline" size="sm" onClick={() => { pendingArea.current = { replaceId: e.id }; imageInputRef.current?.click(); }}><ImagePlus />Change picture</Button>
-                    <PictureAdjustmentControls {...(e.picture ? { value: e.picture } : {})} onChange={picture => update(e.id, { picture, enabled: true })} />
-                  </div> : <>
-                  <label htmlFor={`replacement-${e.id}`} className="block text-sm font-semibold">Replace with</label>
-                  <Input id={`replacement-${e.id}`}
-                    aria-label={`New text for ${e.original}`}
-                    value={e.replacement}
-                    onChange={(ev) => { update(e.id, { replacement: ev.target.value, enabled: ev.target.value !== e.original || e.enabled }); if (ev.target.value !== e.original) showEditPreview(e); }}
-                    className="editor-replace-input min-h-12 w-full bg-background text-base"
-                  />
-                  {/^inelig/i.test(e.original.trim()) && <p className="text-xs leading-5 text-muted-foreground">Tip: type <strong className="text-foreground">Eligible</strong> and the red icon becomes a green check automatically.</p>}
-                  {/^elig/i.test(e.original.trim()) && !/^inelig/i.test(e.original.trim()) && <p className="text-xs leading-5 text-muted-foreground">Tip: type <strong className="text-foreground">Ineligible</strong> and the green icon becomes a red cross automatically.</p>}
-                  </>}
-                   <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-y border-border py-2 text-sm">
-                     <label htmlFor={`enable-${e.id}`} className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold"><Switch id={`enable-${e.id}`} checked={e.enabled} onCheckedChange={checked => { update(e.id, { enabled: checked }); if (checked) showEditPreview(e); }} />Enable edit</label>
-                     <span className={e.enabled && !dirty ? "text-success" : "text-muted-foreground"}>{!e.enabled ? "Original kept" : saving ? "Scanning…" : dirty ? "Preview live · press Save" : "Saved ✓"}</span>
-                  </div>
-                    {e.bar && !e.image && <>
-                      <label htmlFor={`bar-${e.id}`} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-semibold">Match bar to %<Switch id={`bar-${e.id}`} checked={e.barOn !== false} onCheckedChange={checked => update(e.id, { barOn: checked })} /></label>
-                      <p className="text-xs leading-5 text-muted-foreground">The fill follows your new percentage; the original bar colour stays the same.</p>
-                      <Button variant="outline" size="sm" disabled={e.barOn === false} onClick={() => { videoRef.current?.pause(); setSelectedBar(e.id); setDirectBars(true); previewRef.current?.scrollIntoView({ block: "center", behavior: "instant" }); }}><Hand />Edit bar on video</Button>
-                      <BarAdjustmentControls {...(e.barAdjustments ? { value: e.barAdjustments } : {})} disabled={e.barOn === false} onChange={barAdjustments => update(e.id, { barAdjustments, enabled: true })} />
-                    </>}
-                   <details className="border-t border-border pt-2 text-sm text-muted-foreground">
-                     <summary className="min-h-11 cursor-pointer py-3 font-semibold text-foreground">Text style & timing · Optional</summary>
-                     <p className="text-xs leading-5">Original size and position are matched automatically. Keep the original background unless you want a solid fill.</p>
-                     <div className="mt-2 flex flex-wrap items-center gap-3">
-                       <Button variant={e.bold ? "secondary" : "ghost"} size="icon" aria-pressed={e.bold} aria-label={`${e.original} bold`} title="Bold" onClick={() => update(e.id, { bold: !e.bold, weight: e.bold ? 400 : 700 })}><Bold /></Button>
-                        <label className="flex items-center gap-2 text-xs"><input type="color" value={e.bg} onChange={(ev) => update(e.id, { bg: ev.target.value, enabled: true })} className="h-11 w-11 cursor-pointer rounded border border-input bg-background" title="Background color" aria-label={`Background color for ${e.original}`} />Background</label>
-                       <label className="flex items-center gap-2 text-xs"><input type="color" value={e.fg} onChange={(ev) => update(e.id, { fg: ev.target.value, enabled: true })} className="h-11 w-11 cursor-pointer rounded border border-input bg-background" title="Text color" aria-label={`Color of ${e.original}`} />Text colour</label>
-                       {e.bgAuto && e.bg !== e.bgAuto && <Button variant="ghost" size="sm" onClick={() => { if (e.bgAuto) update(e.id, { bg: e.bgAuto }); }}><RotateCcw />Restore original background</Button>}
-                       <Button variant="link" size="sm" className="h-9 px-0 font-mono" title="Start from the current time" onClick={() => update(e.id, { start: videoRef.current?.currentTime ?? 0, track: undefined })}>Start {fmt(e.start)}</Button>
-                       <Button variant="link" size="sm" className="h-9 px-0 font-mono" title="End at the current time" onClick={() => update(e.id, { end: videoRef.current?.currentTime ?? e.end, track: undefined })}>End {fmt(e.end)}</Button>
-                     </div>
-                     <p className="mt-2 text-xs leading-5">Start / End use the paused video time. Leave them unchanged to cover the full recording.</p>
-                   </details>
-                </fieldset>
-              ))}
-            </div>
-          </aside>
           </div>
         </div>
       )}

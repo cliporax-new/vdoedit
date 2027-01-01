@@ -38,3 +38,35 @@ export function nudgeOffset(edit: Edit, dxPx: number, dyPx: number, sourceWidth:
 
 export const hasInlineAdjustments = (edit: Edit) =>
   (edit.textScale !== undefined && edit.textScale !== 1) || !!edit.offsetX || !!edit.offsetY;
+
+/** The rect the video picture actually occupies inside its container (object-contain letterbox). */
+export function displayedVideoRect(containerW: number, containerH: number, videoW: number, videoH: number) {
+  if (!containerW || !containerH || !videoW || !videoH) return { x: 0, y: 0, w: containerW, h: containerH };
+  const scale = Math.min(containerW / videoW, containerH / videoH);
+  const w = videoW * scale, h = videoH * scale;
+  return { x: (containerW - w) / 2, y: (containerH - h) / 2, w, h };
+}
+
+/**
+ * Where the small floating editor sits: right beside the tapped text, below it
+ * when there is room, above it near the bottom edge, always clamped inside
+ * the video container so it never spills out.
+ */
+export function popupPlacement(
+  box: { x: number; y: number; w: number; h: number },
+  containerW: number, containerH: number, videoW: number, videoH: number,
+  popupW: number, popupH: number,
+) {
+  const rect = displayedVideoRect(containerW, containerH, videoW, videoH);
+  const bx = rect.x + box.x * rect.w;
+  const by = rect.y + box.y * rect.h;
+  const bh = box.h * rect.h;
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+  const left = clamp(bx, 8, containerW - popupW - 8);
+  const below = by + bh + 8;
+  const above = by - popupH - 8;
+  const top = below + popupH <= containerH - 8 ? below
+    : above >= 8 ? above
+    : clamp(below, 8, containerH - popupH - 8);
+  return { left, top };
+}
