@@ -28,6 +28,8 @@ export type GraphEditData = {
   /** Dash length / gap as fractions of the graph box width (dashed only). */
   dash?: number;
   gap?: number;
+  /** Radius of the grey end dot as a fraction of box height (dashed only). */
+  endDot?: number;
 };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -62,9 +64,18 @@ function hueOf(r: number, g: number, b: number): number {
  * coloured curve; a dashed curve's family is bright neutral pixels, which
  * never match the coloured curve either.
  */
-export function isCurveFamilyPixel(r: number, g: number, b: number, graph: Pick<GraphEditData, "color" | "kind">): boolean {
+export function isCurveFamilyPixel(r: number, g: number, b: number, graph: Pick<GraphEditData, "color" | "kind" | "bg">): boolean {
   const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  if (graph.kind === "dashed") return min >= 80 && max - min <= 32;
+  if (graph.kind === "dashed") {
+    // The recorded dotted line is bright, but its anti-aliased fringe and
+    // grey end dot sit far below that (Emma's screenshot: faint grey dashes
+    // ~50-79 over a ~15 background). Masking only bright pixels left the
+    // fringe, and inpaint then filled the core FROM that fringe, repainting
+    // a faint copy of the old line. The cut is therefore relative to the
+    // sampled background, still above faint gridlines.
+    const bgMin = Math.min(...rgbOf(graph.bg ?? "#000000"));
+    return min >= Math.max(46, bgMin + 28) && max - min <= 36;
+  }
   if (max < 28 || max - min < 12) return false;
   const [cr, cg, cb] = rgbOf(graph.color);
   let dh = Math.abs(hueOf(r, g, b) - hueOf(cr, cg, cb));
@@ -258,7 +269,7 @@ export function detectGraphCurve(data: Uint8ClampedArray | number[], w: number, 
   };
 }
 
-export type DetectedDashed = DetectedGraph & { dash: number; gap: number };
+export type DetectedDashed = DetectedGraph & { dash: number; gap: number; endDot?: number };
 
 /**
  * Find the white/grey dotted (dashed) curve inside a graph-box crop, e.g.
@@ -369,8 +380,25 @@ export function detectDashedCurve(data: Uint8ClampedArray | number[], w: number,
     bin[0]++; bin[1] += r; bin[2] += g; bin[3] += b; bins.set(key, bin);
   }
   const bgBin = [...bins.values()].sort((a, z) => z[0] - a[0])[0];
+  // Grey end dot: a neutral blob taller than a dash at the right end of the
+  // dotted line (Instagram's "Your typical reel" marker). It is dimmer than
+  // the dashes, so scan faint neutral pixels, not just bright ones.
+  const medianH = heights[Math.floor(heights.length / 2)] ?? 3;
+  const lastCy = centers[centers.length - 1]!.y;
+  let dotY0 = Infinity, dotY1 = -Infinity, dotX1 = -Infinity;
+  for (let y = Math.max(0, Math.floor(lastCy - h * 0.09)); y <= Math.min(h - 1, Math.ceil(lastCy + h * 0.09)); y++)
+    for (let x = Math.max(0, x1 - 4); x <= Math.min(w - 1, Math.ceil(x1 + w * 0.07)); x++) {
+      const i = (y * w + x) * 4;
+      const r = data[i] ?? 0, g = data[i + 1] ?? 0, b = data[i + 2] ?? 0;
+      if (Math.min(r, g, b) >= 46 && Math.max(r, g, b) - Math.min(r, g, b) <= 36) {
+        dotY0 = Math.min(dotY0, y); dotY1 = Math.max(dotY1, y); dotX1 = Math.max(dotX1, x);
+      }
+    }
+  const dotH = dotY1 - dotY0 + 1;
+  const endDot = dotH >= Math.max(9, medianH * 2.2) && dotX1 > x1 - 6 ? dotH / 2 / h : undefined;
   return {
     points,
+    endDot,
     color: n ? hex([sr / n, sg / n, sb / n]) : "#e5e7eb",
     thickness: Math.min(0.08, Math.max(0.004, (heights[Math.floor(heights.length / 2)] ?? 3) / h)),
     bg: bgBin ? hex([bgBin[1] / bgBin[0], bgBin[2] / bgBin[0], bgBin[3] / bgBin[0]]) : "#000000",
@@ -443,9 +471,14 @@ export function eraseGraphCurve(
   // Wide band + colour-family mask at any brightness: the dark shade and
   // glow around the bright core are part of the recorded curve and must go
   // too, however far the edited curve has been bent away from them.
-  const band = Math.max(4, graph.thickness * h * 2.8 + 3);
+  const band = graph.kind === "dashed"
+    ? Math.max(6, graph.thickness * h * 3.6 + 5)
+    : Math.max(4, graph.thickness * h * 2.8 + 3);
   const xStart = Math.floor((graph.originalPoints[0]?.x ?? 0) * w - band);
-  const xEnd = Math.ceil((graph.originalPoints[graph.originalPoints.length - 1]?.x ?? 1) * w + band);
+  // The dotted line ends in a grey dot past the last dash; reach far enough
+  // right to erase the whole dot, not just the dash before it.
+  const xEnd = Math.ceil((graph.originalPoints[graph.originalPoints.length - 1]?.x ?? 1) * w
+    + (graph.kind === "dashed" ? Math.max(band, w * 0.085, (graph.endDot ?? 0) * h + w * 0.05) : band));
   for (let x = Math.max(0, xStart); x <= Math.min(w - 1, xEnd); x++) {
     const cy = curveYAt(graph.originalPoints, x / Math.max(1, w - 1));
     if (cy === null) continue;
@@ -457,7 +490,7 @@ export function eraseGraphCurve(
   }
   // Grow two pixels over the halo, but only into family-ish fringe so
   // labels, legend and the other curve keep their edges.
-  for (let step = 0; step < 2; step++) {
+  for (let step = 0; step < (graph.kind === "dashed" ? 3 : 2); step++) {
     const grown = mask.slice();
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const k = y * w + x;
@@ -467,7 +500,9 @@ export function eraseGraphCurve(
       const r = input[i] ?? 0, g = input[i + 1] ?? 0, b = input[i + 2] ?? 0;
       const max = Math.max(r, g, b), min = Math.min(r, g, b);
       // Faint tinted fringe next to the mask goes; clean background stays.
-      if (graph.kind === "dashed" ? min >= 55 && max - min <= 36 : max >= 20 && max - min >= 7) grown[k] = 1;
+      if (graph.kind === "dashed"
+        ? min >= Math.max(30, Math.min(...rgbOf(graph.bg ?? "#000000")) + 14) && max - min <= 38
+        : max >= 20 && max - min >= 7) grown[k] = 1;
     }
     mask.set(grown);
   }
@@ -488,6 +523,14 @@ export function eraseGraphCurve(
         // Never inpaint FROM curve-family pixels: filling the core from its
         // own dark fringe is what painted the ghost back in.
         if (!erased[q] && isCurveFamilyPixel(input[o] ?? 0, input[o + 1] ?? 0, input[o + 2] ?? 0, graph)) continue;
+        // Faint neutral fringe below the family cut must not be a fill
+        // source either, or the onion peel repaints it as a ghost line.
+        if (!erased[q] && graph.kind === "dashed") {
+          const fr = input[o] ?? 0, fg = input[o + 1] ?? 0, fb = input[o + 2] ?? 0;
+          const fMin = Math.min(fr, fg, fb);
+          if (fMin >= Math.max(30, Math.min(...rgbOf(graph.bg ?? "#000000")) + 14)
+            && Math.max(fr, fg, fb) - fMin <= 38) continue;
+        }
         n++; r += out[o] ?? 0; g += out[o + 1] ?? 0; b += out[o + 2] ?? 0;
       }
       if (!n) { left.push(k); continue; }
@@ -537,6 +580,17 @@ export function drawGraphCurve(
     ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, p1.x, p1.y);
   }
   ctx.stroke();
+  if (graph.kind === "dashed" && graph.endDot && typeof ctx.arc === "function") {
+    // The grey marker dot travels with the edited line's end.
+    const end = px(graph.points[graph.points.length - 1]!);
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = graph.color;
+    ctx.beginPath();
+    ctx.arc(end.x, end.y, Math.max(3, graph.endDot * bh), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
   ctx.restore();
 }
 
@@ -681,12 +735,30 @@ export function findGraphCurves(
       points = framePts.map(p => ({ x: clamp01((p.x - tight.x) / tight.w), y: clamp01((p.y - tight.y) / tight.h) }));
       box = tight;
     }
+    const endDot = dashed.endDot ? dashed.endDot * crop.box.h / box.h : undefined;
+    // If the end dot spills past the shared box's right edge, widen the box
+    // (remapping both curves) so erase can reach the whole dot.
+    if (endDot && solid) {
+      const lastPt = points[points.length - 1]!;
+      const dotRight = box.x + (lastPt.x + (endDot * box.h) / Math.max(0.01, box.w) + 0.02) * box.w;
+      if (dotRight > box.x + box.w && dotRight < 1) {
+        const oldW = box.w;
+        box = { ...box, w: dotRight - box.x };
+        const kx = oldW / box.w;
+        points = points.map(pt => ({ x: pt.x * kx, y: pt.y }));
+        const sg = out[0]!.graph;
+        out[0] = { box, graph: { ...sg,
+          points: sg.points.map(pt => ({ x: pt.x * kx, y: pt.y })),
+          originalPoints: sg.originalPoints.map(pt => ({ x: pt.x * kx, y: pt.y })) } };
+      }
+    }
     out.push({
       box,
       graph: {
         points, originalPoints: points.map(p => ({ ...p })),
         color: dashed.color, thickness: dashed.thickness * crop.box.h / box.h, bg: dashed.bg,
         kind: "dashed", dash: dashed.dash * crop.box.w / box.w, gap: dashed.gap * crop.box.w / box.w,
+        endDot,
       },
     });
   }

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   bendGraphCurve, curveYAt, detectDashedCurve, detectGraphCurve, distanceToCurve,
-  eraseGraphCurve, findGraphCurve, findGraphCurves, isCurveFamilyPixel, shiftGraphCurve,
+  drawGraphCurve, eraseGraphCurve, findGraphCurve, findGraphCurves, isCurveFamilyPixel, shiftGraphCurve,
   type GraphEditData,
 } from "../lib/graph-edit";
 import { drawEdits, type Edit } from "../lib/text-edit";
@@ -306,6 +306,104 @@ describe("Ghost erase, dotted curve, whole-graph move (Emma's screenshot)", () =
     }
     expect(dashedLeft).toBe(0); // old dotted line fully erased
     expect(pinkLeft).toBeGreaterThan(200); // pink curve untouched
+  });
+
+
+  it("faint grey fringe and end dot of the dotted line erase fully (Emma's screenshot)", () => {
+    // Like the real recording: bg ~15, faint grid, bright dotted core with a
+    // dim grey fringe/halo, and a grey end dot past the last dash. Erasing
+    // only bright pixels + inpainting from the fringe repainted a faint
+    // copy of the old line, and the end dot stayed behind.
+    const w = 360, h = 240;
+    const data = new Uint8ClampedArray(w * h * 4);
+    const set = (x: number, y: number, r: number, g: number, b: number) => {
+      if (x < 0 || y < 0 || x >= w || y >= h) return;
+      const i = (y * w + x) * 4;
+      data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
+    };
+    for (let i = 0; i < w * h; i++) { data[i * 4] = 15; data[i * 4 + 1] = 17; data[i * 4 + 2] = 16; data[i * 4 + 3] = 255; }
+    for (const gy of [30, 110, 190]) for (let x = 50; x < w - 10; x++) set(x, gy, 32, 32, 32); // grid
+    for (const ly of [24, 104, 184]) for (let y = ly; y < ly + 10; y++) for (let x = 8; x < 38; x++) set(x, y, 235, 235, 235); // labels
+    const dashedY = (x: number) => 88 - 34 * (1 - Math.exp(-2.4 * Math.max(0, (x - 70) / (w - 90))));
+    for (let x = 70; x < 330; x++) {
+      if ((x - 70) % 22 >= 13) continue;
+      const cy = Math.round(dashedY(x));
+      for (let dy = -3; dy <= 3; dy++) set(x, cy + dy, 38, 39, 38); // faint halo
+      for (let dy = -2; dy <= 2; dy++) set(x, cy + dy, 62, 64, 63); // grey fringe
+      for (let dy = -1; dy <= 1; dy++) set(x, cy + dy, 172, 175, 178); // bright core
+    }
+    // Grey end dot past the last dash.
+    const dotCx = 340, dotCy = Math.round(dashedY(330));
+    for (let y = dotCy - 9; y <= dotCy + 9; y++) for (let x = dotCx - 9; x <= dotCx + 9; x++)
+      if ((x - dotCx) ** 2 + (y - dotCy) ** 2 <= 81) set(x, y, 60, 63, 62);
+    // Pink solid curve below + legend.
+    const pinkY = (x: number) => 120 + 60 * (1 - Math.exp(-3 * Math.max(0, (x - 55) / (w - 70))));
+    for (let x = 55; x < w - 15; x++) for (let dy = -2; dy <= 2; dy++) set(x, Math.round(pinkY(x) + dy), 236, 72, 153);
+    for (let y = h - 22; y < h - 16; y++) for (let x = 55; x < 62; x++) set(x, y, 236, 72, 153);
+    for (let y = h - 24; y < h - 15; y++) for (let x = 150; x < 212; x += 7) for (let dx = 0; dx < 4; dx++) set(x + dx, y, 200, 200, 200);
+
+    const found = detectDashedCurve(data, w, h);
+    expect(found).not.toBeNull();
+    expect(found!.endDot).toBeGreaterThan(0.02); // grey end dot detected
+    const graph: GraphEditData = {
+      points: bendGraphCurve(found!.points, 0.5, 0.05, 0.35),
+      originalPoints: found!.points.map(p => ({ ...p })),
+      color: found!.color, thickness: found!.thickness, bg: "#0f1110",
+      kind: "dashed", dash: found!.dash, gap: found!.gap, endDot: found!.endDot,
+    };
+    const out = new Uint8ClampedArray(data.length);
+    eraseGraphCurve(data, out, w, h, graph);
+    let faintLeft = 0, pinkLeft = 0, labelLeft = 0, gridLeft = 0, legendLeft = 0;
+    for (let y = 0; y < h - 30; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const r = out[i] ?? 0, g = out[i + 1] ?? 0, b = out[i + 2] ?? 0;
+      const mn = Math.min(r, g, b), mx = Math.max(r, g, b);
+      if (x > 60 && mn >= 36 && mx - mn <= 36) faintLeft++; // faint dashes + end dot
+      if (r > 150 && g < 120 && b > 100) pinkLeft++;
+      if (x >= 8 && x < 38 && mn > 200) labelLeft++;
+      if (y === 30 && x > 60 && mn >= 28 && mn <= 40) gridLeft++;
+    }
+    for (let y = h - 24; y < h - 14; y++) for (let x = 50; x < 220; x++) {
+      const i = (y * w + x) * 4;
+      if ((out[i] ?? 0) > 120) legendLeft++;
+    }
+    expect(faintLeft).toBe(0); // no faint old dotted line, no end dot left
+    expect(pinkLeft).toBeGreaterThan(200); // pink curve untouched
+    expect(labelLeft).toBeGreaterThan(500); // axis labels survive
+    expect(gridLeft).toBeGreaterThan(150); // gridline survives
+    expect(legendLeft).toBeGreaterThan(50); // legend survives
+    // Both curves edited together: pink erase + dotted erase leave neither
+    // ghost, and neither erase damages the other curve's replacement area.
+    const pink = detectGraphCurve(data, w, h)!;
+    const pinkGraph: GraphEditData = {
+      points: pink.points, originalPoints: pink.points.map(p => ({ ...p })),
+      color: pink.color, thickness: pink.thickness, bg: "#0f1110", kind: "solid",
+    };
+    const outPink = new Uint8ClampedArray(data.length);
+    eraseGraphCurve(data, outPink, w, h, pinkGraph);
+    const outBoth = new Uint8ClampedArray(data.length);
+    eraseGraphCurve(outPink, outBoth, w, h, graph);
+    let bothLeft = 0;
+    for (let y = 0; y < h - 30; y++) for (let x = 61; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const r = outBoth[i] ?? 0, g = outBoth[i + 1] ?? 0, b = outBoth[i + 2] ?? 0;
+      if (Math.min(r, g, b) >= 36 && Math.max(r, g, b) - Math.min(r, g, b) <= 36) bothLeft++;
+      if (isCurveFamilyPixel(r, g, b, pinkGraph)) bothLeft++;
+    }
+    expect(bothLeft).toBe(0);
+    // The end dot is redrawn at the edited line's end, not the old spot.
+    const arc = vi.fn(), fill = vi.fn();
+    const ctx = {
+      save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), clip: vi.fn(),
+      moveTo: vi.fn(), bezierCurveTo: vi.fn(), stroke: vi.fn(), setLineDash: vi.fn(),
+      arc, fill, strokeStyle: "", fillStyle: "", lineWidth: 1, lineJoin: "", lineCap: "",
+      shadowColor: "", shadowBlur: 0, globalAlpha: 1,
+    };
+    drawGraphCurve(ctx as unknown as CanvasRenderingContext2D, graph, 0, 0, w, h);
+    expect(arc).toHaveBeenCalledTimes(1);
+    const endPt = graph.points[graph.points.length - 1]!;
+    expect(arc.mock.calls[0]![0]).toBeCloseTo(endPt.x * w, 0);
+    expect(fill).toHaveBeenCalled();
   });
 
   it("findGraphCurves returns both curves on one shared box; click picks nearest", () => {
