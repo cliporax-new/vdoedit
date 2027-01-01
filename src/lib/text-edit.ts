@@ -1367,6 +1367,11 @@ export function rebuildBarStrip(orig: Uint8ClampedArray, base: Uint8ClampedArray
 // it still translates with tracking/slide, and any real screen change rebuilds.
 const barStripCache = new WeakMap<object, { sig: string; original: Uint8ClampedArray; image: ImageData }>();
 
+/** Filled length of a bar track at a percentage: exactly that share of the whole track. */
+export function barFillWidth(trackWidth: number, pct: number) {
+  return trackWidth * Math.min(100, Math.max(0, pct)) / 100;
+}
+
 export function drawBar(ctx: CanvasRenderingContext2D, src: CanvasRenderingContext2D | null, W: number, H: number, tx: number, ty: number, bar: Bar, pct: number, adjustments?: BarAdjustments, cacheKey?: object) {
   const x0 = (tx + bar.dx0) * W, x1 = (tx + bar.dx1) * W, y = (ty + bar.dy) * H, h = bar.h * H;
   const settings = resolveBarAdjustments(adjustments);
@@ -1398,7 +1403,7 @@ export function drawBar(ctx: CanvasRenderingContext2D, src: CanvasRenderingConte
         }
         if (!image) {
           const rebuilt = rebuildBarStrip(original, patch.data, width, height, {
-            x0: x0 - left, x1: x1 - left, fillEnd: (tx + bar.fx) * W - left, newEnd: x0 - left + (x1 - x0) * pct / 100,
+            x0: x0 - left, x1: x1 - left, fillEnd: (tx + bar.fx) * W - left, newEnd: x0 - left + barFillWidth(x1 - x0, pct),
             cap: Math.max(2, Math.round(h)), fill: bar.fill, track: bar.track,
           });
           image = new ImageData(rebuilt, width, height);
@@ -1430,7 +1435,7 @@ export function drawBar(ctx: CanvasRenderingContext2D, src: CanvasRenderingConte
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x + settings.x, drawY, wd, thickness, Math.min(thickness / 2, wd / 2)); else ctx.rect(x + settings.x, drawY, wd, thickness); ctx.fill();
   };
   ctx.fillStyle = bar.track; shape(x0, x1 - x0);
-  const fw = (x1 - x0) * pct / 100;
+  const fw = barFillWidth(x1 - x0, pct);
   // Track always paints (covers the old fill even if the fill colour is
   // unknown); fill paints only with a sampled colour.
   if (fw > 0 && bar.fill) { ctx.fillStyle = bar.fill; shape(x0, fw); }

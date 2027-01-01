@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Upload, ScanText, Download, Loader2, Save, Hand, Check, RotateCcw, Film, MonitorPlay, HelpCircle, Wallet, ImagePlus, X, MousePointerClick } from "lucide-react";
+import { Upload, ScanText, Download, Loader2, Save, Check, RotateCcw, Film, MonitorPlay, HelpCircle, Wallet, ImagePlus, X, MousePointerClick } from "lucide-react";
 import { detectText } from "@/lib/detect-text.functions";
 import { drawEdits, analyzeBox, detectBar, parsePercent, loadEditImage, editImages, sortEditsReadingOrder, sortReadingOrder, sanitizeBoxes, dedupeBoxes, type Edit } from "@/lib/text-edit";
 import { AreaSelector } from "@/components/area-selector";
@@ -13,8 +13,6 @@ import { APP_NAME } from "@/lib/brand";
 import { deliverVideo } from "@/lib/download-file";
 import { prepareVideo, type PrepareStage } from "@/lib/prepare-video";
 import { VideoPreviewControls } from "@/components/video-preview-controls";
-import { BarDirectEditor } from "@/components/bar-direct-editor";
-import { DEFAULT_BAR_ADJUSTMENTS } from "@/lib/bar-adjustments";
 import { useSession } from "@/hooks/use-session";
 import { chargeVideo, useWallet } from "@/lib/wallet";
 import { startTopup } from "@/lib/oxapay.functions";
@@ -26,6 +24,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { DEFAULT_PICTURE_ADJUSTMENTS } from "@/lib/picture-adjustments";
 import { PictureAreaSize } from "@/components/picture-area-size";
 import { InlineEditPopup, InlineTextOverlay } from "@/components/inline-text-editor";
+import type { InlineTargetKind } from "@/lib/inline-edit";
 
 export const Route = createFileRoute("/editor")({
   head: () => ({
@@ -79,10 +78,9 @@ function Index() {
   const [videoInfo, setVideoInfo] = useState("");
   const [exportMode, setExportMode] = useState<"fast" | "compatible">("fast");
   const [edits, setEdits] = useState<Edit[]>([]);
-  const [directBars, setDirectBars] = useState(false);
   const [tapEdit, setTapEdit] = useState(true);
   const [selectedInline, setSelectedInline] = useState<string | null>(null);
-  const [selectedBar, setSelectedBar] = useState<string | null>(null);
+  const [selectedKind, setSelectedKind] = useState<InlineTargetKind>("text");
   const [areaMode, setAreaMode] = useState(false);
   const [selectedArea, setSelectedArea] = useState<{ box: { x: number; y: number; w: number; h: number }; t: number } | null>(null);
   const [sourceSize, setSourceSize] = useState({ width: 0, height: 0 });
@@ -210,8 +208,7 @@ function Index() {
     setSrc(url);
     setEdits([]);
     setSelectedArea(null); setAreaMode(false); setSourceSize({ width: 0, height: 0 });
-    setDirectBars(false); setSelectedBar(null);
-    setTapEdit(true); setSelectedInline(null);
+    setTapEdit(true); setSelectedInline(null); setSelectedKind("text");
     setRendered(null);
     setSavedSignature(editSignature([]));
     busyRef.current = ""; setBusy("");
@@ -405,8 +402,9 @@ function Index() {
   };
 
   const active = edits.filter((e) => e.enabled).length;
-  const selectInline = (id: string | null) => {
+  const selectInline = (id: string | null, kind: InlineTargetKind = "text") => {
     setSelectedInline(id);
+    setSelectedKind(kind);
     if (!id) return;
     const edit = editsRef.current.find(e => e.id === id);
     const v = videoRef.current;
@@ -456,7 +454,7 @@ function Index() {
                 {busy === "detect" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanText className="h-4 w-4" />}
                 Detect text
               </Button>
-              <Button onClick={() => { videoRef.current?.pause(); setDirectBars(false); setSelectedArea(null); setAreaMode(!areaMode); }} disabled={!!busy} variant={areaMode ? "default" : "secondary"} aria-pressed={areaMode} className="editor-tool-btn h-11">
+              <Button onClick={() => { videoRef.current?.pause(); setSelectedInline(null); setSelectedArea(null); setAreaMode(!areaMode); }} disabled={!!busy} variant={areaMode ? "default" : "secondary"} aria-pressed={areaMode} className="editor-tool-btn h-11">
                 {areaMode ? <X className="h-4 w-4" /> : <ImagePlus className="h-4 w-4" />}
                 {areaMode ? "Cancel area" : "Replace area with picture"}
               </Button>
@@ -488,38 +486,27 @@ function Index() {
           <section ref={previewRef} className="min-w-0" aria-label="Video preview">
             <p className="mb-3 flex min-w-0 items-center gap-2 text-sm text-muted-foreground" title={fileRef.current?.name}><MonitorPlay className="size-4 shrink-0 text-primary" /><span className="truncate">{fileRef.current?.name}</span></p>
              {edits.length > 0 && <div className="mb-3 flex flex-wrap items-center gap-2">
-               <Button variant={tapEdit ? "default" : "outline"} size="sm" disabled={!!busy} aria-pressed={tapEdit} onClick={() => { videoRef.current?.pause(); setDirectBars(false); setAreaMode(false); setTapEdit(!tapEdit); if (tapEdit) setSelectedInline(null); }}><MousePointerClick />Tap to edit: {tapEdit ? "On" : "Off"}</Button>
-               <span className="min-w-0 text-xs leading-5 text-muted-foreground">{tapEdit ? "Click any text on the video to edit it right there. Outlines hide while the video plays." : "Outlines hidden — play and seek normally, or turn Tap to edit on."}</span>
-             </div>}
-             {edits.some(e => e.bar && e.barOn !== false) && <div className="mb-3 flex flex-wrap items-center gap-2">
-               <Button variant={directBars ? "default" : "outline"} size="sm" disabled={!!busy} aria-pressed={directBars} onClick={() => { videoRef.current?.pause(); setDirectBars(!directBars); }}><Hand />{directBars ? "Direct mode on" : "Direct bar edit"}</Button>
-               {directBars && <>
-                 {selectedBar && <Button variant="ghost" size="icon" disabled={!!busy} aria-label="Reset selected bar" title="Reset selected bar" onClick={() => update(selectedBar, { barAdjustments: { ...DEFAULT_BAR_ADJUSTMENTS }, enabled: true })}><RotateCcw /></Button>}
-                 <Button variant="outline" size="sm" onClick={() => setDirectBars(false)}><Check />Done</Button>
-                 {selectedBar && <span className="min-w-0 break-words text-xs text-muted-foreground">{edits.find(e => e.id === selectedBar)?.original}</span>}
-               </>}
+               <Button variant={tapEdit ? "default" : "outline"} size="sm" disabled={!!busy} aria-pressed={tapEdit} onClick={() => { videoRef.current?.pause(); setAreaMode(false); setTapEdit(!tapEdit); if (tapEdit) setSelectedInline(null); }}><MousePointerClick />Tap to edit: {tapEdit ? "On" : "Off"}</Button>
+               <span className="min-w-0 text-xs leading-5 text-muted-foreground">{tapEdit ? "Click any text or bar on the video to edit it right there. Outlines hide while the video plays." : "Outlines hidden — play and seek normally, or turn Tap to edit on."}</span>
              </div>}
              {areaMode && <p className="mb-3 border-l-2 border-primary bg-secondary/50 px-3 py-2 text-sm leading-6">Pause where the part you want to cover is visible, then drag a box over it on the video. Choose a picture next. Use its arrows and zoom to arrange it inside that box, then Save; it appears only while the original area is visible.</p>}
              {areaMode && selectedArea && <div className="mb-3 space-y-3 border-l-2 border-primary bg-secondary/50 px-3 py-3">
                <PictureAreaSize box={selectedArea.box} sourceWidth={sourceSize.width} sourceHeight={sourceSize.height} />
                <Button variant="outline" disabled={!!busy} onClick={() => { pendingArea.current = selectedArea; imageInputRef.current?.click(); }}><ImagePlus />Choose picture</Button>
              </div>}
-             {directBars && <p className="mb-3 border-l-2 border-primary bg-secondary/50 px-3 py-2 text-sm leading-6">Tap a bar to select it. Drag to move; pinch with two fingers or drag the top/bottom handles to change thickness. Tap Done, then Save.</p>}
              <div className="panel editor-viewer overflow-hidden">
                <div className="panel-head editor-viewer-head"><span className="flex items-center gap-2"><span className="live-dot" />Viewer</span><span>{videoInfo}</span></div>
                <div className="relative bg-background">
                  <video ref={videoRef} src={src} controls={false} playsInline className="block max-h-[58svh] w-full object-contain lg:max-h-[78vh]" onLoadedMetadata={(ev) => { const v = ev.currentTarget; setSourceSize({ width: v.videoWidth, height: v.videoHeight }); setVideoInfo(`${v.videoWidth} × ${v.videoHeight} · ${fmt(v.duration)}`); }} />
                  <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
                   {areaMode && !busy && <AreaSelector videoRef={videoRef} onSelect={(box) => { const v = videoRef.current; setSelectedArea({ box, t: v?.currentTime ?? 0 }); }} />}
-                  {directBars && !busy && <BarDirectEditor videoRef={videoRef} edits={edits} selectedId={selectedBar} onSelect={setSelectedBar} onChange={(id, barAdjustments) => update(id, { barAdjustments, enabled: true })} />}
-                  {tapEdit && !areaMode && !directBars && !busy && edits.length > 0 && <InlineTextOverlay videoRef={videoRef} edits={edits} selectedId={selectedInline} onSelect={selectInline} />}
-                  {inlineEdit && tapEdit && !areaMode && !directBars && !busy && <InlineEditPopup key={inlineEdit.id} edit={inlineEdit}
+                  {tapEdit && !areaMode && !busy && edits.length > 0 && <InlineTextOverlay videoRef={videoRef} edits={edits} selectedId={selectedInline} selectedKind={selectedKind} onSelect={selectInline} onBarChange={(id, barAdjustments) => update(id, { barAdjustments, enabled: true, barOn: true })} />}
+                  {inlineEdit && tapEdit && !areaMode && !busy && <InlineEditPopup key={`${inlineEdit.id}-${selectedKind}`} edit={inlineEdit} focus={selectedKind}
                     status={!inlineEdit.enabled ? "Original kept" : saving ? "Scanning…" : dirty ? "Preview live · Save" : "Saved ✓"}
                     sourceWidth={sourceSize.width} sourceHeight={sourceSize.height} videoRef={videoRef}
                     onPatch={(patch) => { update(inlineEdit.id, patch); showEditPreview(inlineEdit); }}
                     onRemove={() => { setEdits((p) => p.filter((x) => x.id !== inlineEdit.id)); setSelectedInline(null); }}
                     onClose={() => setSelectedInline(null)}
-                    onEditBar={() => { videoRef.current?.pause(); setSelectedBar(inlineEdit.id); setDirectBars(true); }}
                     onTiming={(which) => update(inlineEdit.id, which === "start"
                       ? { start: videoRef.current?.currentTime ?? 0, track: undefined }
                       : { end: videoRef.current?.currentTime ?? inlineEdit.end, track: undefined })}
@@ -529,7 +516,7 @@ function Index() {
             </div>
             <div className="editor-checklist mt-5 text-sm leading-6">
               <h2 className="flex items-center gap-2 font-bold"><HelpCircle className="size-4 text-primary" />Your editing checklist</h2>
-              <ol className="mt-2 list-decimal space-y-2 pl-5 text-muted-foreground"><li>Pause on clear text and click <strong className="text-foreground">Detect text</strong>.</li><li>Click a text <strong className="text-foreground">on the video</strong> and type the new text right there. Click the next text and repeat — edit everything, then Save once.</li><li>For a percentage, keep <strong className="text-foreground">Match bar to %</strong> on. Bar adjustments are optional.</li><li>Need changes on another screen? Move the video there and click <strong className="text-foreground">Detect text</strong> again — no need to save first.</li><li>Click <strong className="text-foreground">Save</strong> once for all screens, then play and check the whole recording.</li><li><strong className="text-foreground">Export video · Free</strong>, then download your MP4.</li></ol>
+              <ol className="mt-2 list-decimal space-y-2 pl-5 text-muted-foreground"><li>Pause on clear text and click <strong className="text-foreground">Detect text</strong>.</li><li>Click a text <strong className="text-foreground">on the video</strong> and type the new text right there. Click the next text and repeat — edit everything, then Save once.</li><li>For a percentage, the bar becomes exactly that long. Click the <strong className="text-foreground">bar itself</strong> for blur, dark, thickness and left/right options.</li><li>Need changes on another screen? Move the video there and click <strong className="text-foreground">Detect text</strong> again — no need to save first.</li><li>Click <strong className="text-foreground">Save</strong> once for all screens, then play and check the whole recording.</li><li><strong className="text-foreground">Export video · Free</strong>, then download your MP4.</li></ol>
             </div>
           </section>
 

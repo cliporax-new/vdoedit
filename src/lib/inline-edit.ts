@@ -1,4 +1,5 @@
-import { posAt, type Edit } from "./text-edit";
+import { barBounds } from "./bar-gestures";
+import { parsePercent, posAt, type Edit } from "./text-edit";
 
 /**
  * Pure helpers for tap-to-edit on the video itself. The overlay draws in
@@ -23,6 +24,75 @@ export function inlineBoxes(edits: Edit[], t: number): InlineBox[] {
 export function hitInlineBox(boxes: InlineBox[], x: number, y: number, padX = 0.015, padY = 0.01): InlineBox | null {
   const hits = boxes.filter(b => x >= b.x - padX && x <= b.x + b.w + padX && y >= b.y - padY && y <= b.y + b.h + padY);
   return hits.sort((a, b) => a.w * a.h - b.w * b.h)[0] ?? null;
+}
+
+export type InlineTargetKind = "text" | "bar";
+export type InlineBarBox = { edit: Edit; index: number; x: number; y: number; w: number; h: number };
+
+/** Progress-bar tracks visible at time t, as frame fractions for the same overlay. */
+export function inlineBarBoxes(edits: Edit[], t: number, width: number, height: number): InlineBarBox[] {
+  if (!width || !height) return [];
+  return edits.flatMap((edit, index) => {
+    if (!edit.bar) return [];
+    // barBounds hides a bar whose match is off; in edit mode it must stay
+    // tappable so clicking it can turn matching back on.
+    const bounds = barBounds({ ...edit, barOn: true }, t, width, height);
+    return bounds ? [{ edit, index, x: bounds.x / width, y: bounds.y / height, w: bounds.w / width, h: bounds.h / height }] : [];
+  });
+}
+
+/**
+ * One tap target for text and bars: an exact text hit wins (the percentage
+ * label opens the text editor), otherwise the bar track — with a generous
+ * vertical pad so a thin bar is easy to tap — opens the bar editor.
+ */
+export function hitInlineTarget(
+  boxes: InlineBox[], bars: InlineBarBox[], x: number, y: number,
+  padX = 0.015, padY = 0.01, barPadY = 0.025,
+): { kind: InlineTargetKind; edit: Edit } | null {
+  const text = hitInlineBox(boxes, x, y, Math.min(padX, 0.008), Math.min(padY, 0.006));
+  if (text) return { kind: "text", edit: text.edit };
+  const barHits = bars.filter(b => x >= b.x - padX && x <= b.x + b.w + padX && y >= b.y - barPadY && y <= b.y + b.h + barPadY);
+  const bar = barHits.sort((a, b) =>
+    Math.abs(y - (a.y + a.h / 2)) - Math.abs(y - (b.y + b.h / 2)))[0];
+  if (bar) return { kind: "bar", edit: bar.edit };
+  const paddedText = hitInlineBox(boxes, x, y, padX, padY);
+  return paddedText ? { kind: "text", edit: paddedText.edit } : null;
+}
+
+export const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
+
+/** The percentage a bar edit currently shows, from its one shared edit state. */
+export function barPercentValue(edit: Edit): number {
+  const plain = /^\s*-?\d+(?:[.,]\d+)?\s*$/.test(edit.replacement)
+    ? parseFloat(edit.replacement.replace(",", ".")) : null;
+  return clampPercent(parsePercent(edit.replacement) ?? plain ?? parsePercent(edit.original) ?? 0);
+}
+
+/** What the bar popup's percentage field shows (no % sign; the field adds it). */
+export function percentInputValue(edit: Edit): string {
+  const raw = edit.replacement.replace(/%\s*$/, "").trim();
+  return /^-?\d+(?:[.,]\d*)?$/.test(raw) && parsePercent(edit.original) !== null
+    ? raw : String(barPercentValue(edit));
+}
+
+/**
+ * Typing in the bar popup writes the same replacement the percentage text
+ * shows, so text, bar length, Save and Export can never disagree.
+ * A trailing decimal point is kept while typing ("82." stays editable).
+ */
+export function percentReplacement(raw: string): string | null {
+  const cleaned = raw.replace(/%\s*$/, "").trim().replace(",", ".");
+  if (!/^\d+(?:\.\d*)?$/.test(cleaned)) return null;
+  return `${cleaned}%`;
+}
+
+/** Final form on Done: clamped, no trailing zeros ("82.50" -> "82.5%"). */
+export function normalizePercentReplacement(raw: string): string | null {
+  const value = parsePercent(raw) ?? (/^\s*-?\d+(?:[.,]\d+)?\s*$/.test(raw)
+    ? parseFloat(raw.replace(",", ".")) : null);
+  if (value === null || !Number.isFinite(value)) return null;
+  return `${Math.round(clampPercent(value) * 10) / 10}%`;
 }
 
 export const clampTextScale = (scale: number) => Math.min(2, Math.max(0.5, Math.round(scale * 100) / 100));

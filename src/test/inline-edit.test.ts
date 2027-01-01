@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { drawEdits, type Edit } from "../lib/text-edit";
-import { clampTextScale, displayedVideoRect, hasInlineAdjustments, hitInlineBox, inlineBoxes, nudgeOffset, popupPlacement } from "../lib/inline-edit";
+import { barFillWidth, drawBar, drawEdits, type Bar, type Edit } from "../lib/text-edit";
+import { barPercentValue, clampTextScale, displayedVideoRect, hasInlineAdjustments, hitInlineBox, hitInlineTarget, inlineBarBoxes, inlineBoxes, normalizePercentReplacement, nudgeOffset, percentInputValue, percentReplacement, popupPlacement } from "../lib/inline-edit";
 import { readFileSync } from "node:fs";
 
 const edit: Edit = {
@@ -102,5 +102,75 @@ describe("Direct edit popup beside the tapped text (v2)", () => {
     expect(overlay).not.toContain("<circle");
     expect(overlay).not.toContain("index + 1");
     expect(overlay).toContain("strokeDasharray");
+  });
+});
+
+describe("Bar click editing inside Tap to edit (Emma correction)", () => {
+  const bar: Bar = { dx0: -.65, dx1: -.05, dy: .012, h: .006, fill: "#e6007e", track: "#333333", bg: "#000000", round: true };
+  const pctEdit: Edit = { ...edit, id: "pct", original: "56.3%", replacement: "56.3%", x: .72, y: .5, w: .12, h: .03, t0: 16, bar, barOn: true };
+
+  it("fills exactly the typed percentage of the whole track, every colour", () => {
+    expect(barFillWidth(200, 82.5)).toBe(165);
+    expect(barFillWidth(360, 56.3)).toBeCloseTo(202.68);
+    expect(barFillWidth(200, 0)).toBe(0);
+    expect(barFillWidth(200, 140)).toBe(200);
+    for (const fill of ["#e6007e", "#7C3AED", "#ffffff", "#000000", "#888888", "#00c2d1"]) {
+      const calls: number[][] = [];
+      const ctx = { fillStyle: "", filter: "none", beginPath: vi.fn(), fill: vi.fn(), fillRect: vi.fn(),
+        roundRect: vi.fn((x: number, y: number, w: number, h: number) => calls.push([x, y, w, h])),
+        save: vi.fn(), restore: vi.fn() };
+      // Track is 200px wide (dx -.2..0 at x .4 of 1000): 82.5% must paint 165px.
+      drawBar(ctx as unknown as CanvasRenderingContext2D, null, 1000, 1000, .4, .2,
+        { ...bar, dx0: -.2, dx1: 0, dy: 0, fill }, 82.5);
+      expect(calls[0]?.[2]).toBe(200); // whole track
+      expect(calls[1]?.[2]).toBe(165); // fill = exactly 82.5%
+      expect(ctx.fillStyle).toBe(fill);
+    }
+  });
+
+  it("bar track click opens the bar, percentage text click opens the text", () => {
+    const boxes = inlineBoxes([pctEdit], 16);
+    const bars = inlineBarBoxes([pctEdit], 16, 368, 816);
+    expect(bars).toHaveLength(1);
+    expect(bars[0]?.x).toBeCloseTo(.07);
+    expect(bars[0]?.w).toBeCloseTo(.6);
+    // On the track, left of the label.
+    expect(hitInlineTarget(boxes, bars, .3, .515)).toEqual({ kind: "bar", edit: pctEdit });
+    // Thin bar: a tap a little above the track still lands on the bar.
+    expect(hitInlineTarget(boxes, bars, .3, .5)?.kind).toBe("bar");
+    // On the percentage text itself.
+    expect(hitInlineTarget(boxes, bars, .78, .515)).toEqual({ kind: "text", edit: pctEdit });
+    expect(hitInlineTarget(boxes, bars, .3, .2)).toBeNull();
+    // A bar whose match was turned off stays tappable to turn it back on.
+    expect(inlineBarBoxes([{ ...pctEdit, barOn: false }], 16, 368, 816)).toHaveLength(1);
+  });
+
+  it("bar popup percentage and percentage text are one shared state", () => {
+    expect(percentInputValue(pctEdit)).toBe("56.3");
+    expect(percentReplacement("82.5")).toBe("82.5%");
+    expect(percentReplacement("82.")).toBe("82.%"); // still typing
+    expect(percentReplacement("abc")).toBeNull();
+    const typed = { ...pctEdit, replacement: percentReplacement("82.5") ?? pctEdit.replacement };
+    expect(barPercentValue(typed)).toBe(82.5);
+    expect(percentInputValue(typed)).toBe("82.5");
+    expect(normalizePercentReplacement("82.50")).toBe("82.5%");
+    expect(normalizePercentReplacement("140")).toBe("100%");
+    expect(normalizePercentReplacement("70")).toBe("70%");
+  });
+
+  it("renders no separate Direct bar mode; bar options live in the bar popup", () => {
+    const editor = readFileSync("src/routes/editor.tsx", "utf8");
+    const overlay = readFileSync("src/components/inline-text-editor.tsx", "utf8");
+    const guide = readFileSync("src/lib/guide-steps.ts", "utf8");
+    for (const src of [editor, overlay, guide]) {
+      expect(src).not.toContain("Direct mode");
+      expect(src).not.toContain("Direct bar edit");
+      expect(src).not.toContain("Edit bar on video");
+    }
+    expect(overlay).toContain('data-testid="inline-bar-popup"');
+    expect(overlay).toContain('data-testid="inline-bar-outline"');
+    expect(overlay).toContain("Match bar to %");
+    expect(editor).toContain("onBarChange");
+    expect(guide).toContain("Click the bar itself");
   });
 });
