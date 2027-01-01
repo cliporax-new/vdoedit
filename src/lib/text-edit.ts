@@ -251,7 +251,7 @@ export function analyzeBox(ctx: CanvasRenderingContext2D, W: number, H: number, 
 }
 
 const patches = new WeakMap<Edit, { w: number; h: number; input: Uint8ClampedArray; image: ImageData }>();
-const graphPatches = new WeakMap<Edit, { w: number; h: number; input: Uint8ClampedArray; image: ImageData }>();
+const graphPatches = new Map<string, { w: number; h: number; input: Uint8ClampedArray; image: ImageData }>();
 
 /**
  * Removes only the letters of the original text and rebuilds those pixels from
@@ -519,6 +519,71 @@ export function hasVisibleEdits(edits: Edit[], t: number) {
  * letters are erased; the background around and under them is preserved.
  */
 export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingContext2D | null, W: number, H: number, edits: Edit[], t: number) {
+  // Graph curves first, together: erase every recorded curve (solid and
+  // dotted) from the clean frame into one composite patch, then draw every
+  // edited curve. Drawing them one edit at a time let the second curve's
+  // erase patch paint over the first curve. Same path for preview, Save
+  // and Export; posAt() follows each graph box through the video.
+  const graphEdits = edits.flatMap(e => {
+    if (!e.graph || !e.enabled || t < e.start || t > e.end) return [];
+    const pos = posAt(e, t);
+    if (!pos) return [];
+    const ax = Math.round(pos.x * W), ay = Math.round(pos.y * H);
+    const aw = Math.round((pos.x + e.w) * W) - ax, ah = Math.round((pos.y + e.h) * H) - ay;
+    return aw > 2 && ah > 2 && ax + aw > 0 && ay + ah > 0 && ax < W && ay < H
+      ? [{ e, ax, ay, aw, ah }] : [];
+  });
+  if (graphEdits.length) {
+    const ux = Math.max(0, Math.min(...graphEdits.map(g => g.ax)));
+    const uy = Math.max(0, Math.min(...graphEdits.map(g => g.ay)));
+    const uw = Math.min(W, Math.max(...graphEdits.map(g => g.ax + g.aw))) - ux;
+    const uh = Math.min(H, Math.max(...graphEdits.map(g => g.ay + g.ah))) - uy;
+    if (src && uw > 2 && uh > 2) {
+      const input = src.getImageData(ux, uy, uw, uh).data;
+      const cacheKey = graphEdits.map(g => g.e.id).join("|");
+      const cached = graphPatches.get(cacheKey);
+      let unchanged = false;
+      if (cached?.w === uw && cached.h === uh && cached.input.length === input.length) {
+        let delta = 0, samples = 0;
+        for (let i = 0; i < input.length; i += 16) { delta += Math.abs((input[i] ?? 0) - (cached.input[i] ?? 0)); samples++; }
+        unchanged = samples > 0 && delta / samples < 1.5;
+      }
+      let patch = cached?.image;
+      if (!unchanged || !patch) {
+        patch = ctx.createImageData(uw, uh);
+        patch.data.set(input);
+        for (const g of graphEdits) {
+          // Erase in box coordinates even when part of the box is off-frame,
+          // then merge only the erased pixels into the composite.
+          const full = new Uint8ClampedArray(g.aw * g.ah * 4);
+          const fullOut = new Uint8ClampedArray(g.aw * g.ah * 4);
+          const vx = Math.max(0, g.ax), vy = Math.max(0, g.ay);
+          const vw = Math.min(W, g.ax + g.aw) - vx, vh = Math.min(H, g.ay + g.ah) - vy;
+          for (let row = 0; row < vh; row++) {
+            const srcOff = ((vy - uy + row) * uw + (vx - ux)) * 4;
+            full.set(input.subarray(srcOff, srcOff + vw * 4), ((vy - g.ay + row) * g.aw + (vx - g.ax)) * 4);
+          }
+          const mask = eraseGraphCurve(full, fullOut, g.aw, g.ah, g.e.graph!);
+          for (let row = 0; row < vh; row++) for (let col = 0; col < vw; col++) {
+            const bx = vx - g.ax + col, by = vy - g.ay + row;
+            if (!mask[by * g.aw + bx]) continue;
+            const from = (by * g.aw + bx) * 4;
+            const to = ((vy - uy + row) * uw + (vx - ux + col)) * 4;
+            patch.data[to] = fullOut[from] ?? 0;
+            patch.data[to + 1] = fullOut[from + 1] ?? 0;
+            patch.data[to + 2] = fullOut[from + 2] ?? 0;
+            patch.data[to + 3] = 255;
+          }
+        }
+        if (graphPatches.size > 8) graphPatches.clear();
+        graphPatches.set(cacheKey, { w: uw, h: uh, input: new Uint8ClampedArray(input), image: patch });
+      }
+      ctx.putImageData(patch, ux, uy);
+    } else {
+      for (const g of graphEdits) { ctx.fillStyle = g.e.graph!.bg; ctx.fillRect(g.ax, g.ay, g.aw, g.ah); }
+    }
+    for (const g of graphEdits) drawGraphCurve(ctx, g.e.graph!, g.ax, g.ay, g.aw, g.ah);
+  }
   for (let e of edits) {
     const key = e;
     if (!e.enabled || t < e.start || t > e.end) continue;
@@ -526,47 +591,7 @@ export function drawEdits(ctx: CanvasRenderingContext2D, src: CanvasRenderingCon
     if (!pos) continue;
     e = { ...e, x: pos.x, y: pos.y };
     const bw = e.w * W, bh = e.h * H;
-    if (e.graph) {
-      const ax = Math.round(e.x * W), ay = Math.round(e.y * H);
-      const aw = Math.round((e.x + e.w) * W) - ax, ah = Math.round((e.y + e.h) * H) - ay;
-      if (aw <= 2 || ah <= 2 || ax + aw <= 0 || ay + ah <= 0 || ax >= W || ay >= H) continue;
-      // Erase the recorded curve from the clean frame (cached while the frame
-      // barely changes, like text patches, so export does not flicker), then
-      // draw the edited curve. The same path serves preview, Save and Export,
-      // and posAt() above already followed the graph box through the video.
-      const cx = Math.max(0, ax), cy = Math.max(0, ay);
-      const cw = Math.min(W, ax + aw) - cx, ch = Math.min(H, ay + ah) - cy;
-      if (src && cw > 2 && ch > 2) {
-        const input = src.getImageData(cx, cy, cw, ch).data;
-        const cached = graphPatches.get(key);
-        let unchanged = false;
-        if (cached?.w === cw && cached.h === ch && cached.input.length === input.length) {
-          let delta = 0, samples = 0;
-          for (let i = 0; i < input.length; i += 16) { delta += Math.abs((input[i] ?? 0) - (cached.input[i] ?? 0)); samples++; }
-          unchanged = samples > 0 && delta / samples < 1.5;
-        }
-        let patch = cached?.image;
-        if (!unchanged || !patch) {
-          patch = ctx.createImageData(cw, ch);
-          // Erase in box coordinates even when part of the box is off-frame:
-          // build the full box, then blit the visible slice.
-          const full = new Uint8ClampedArray(aw * ah * 4);
-          const fullOut = new Uint8ClampedArray(aw * ah * 4);
-          for (let row = 0; row < ch; row++)
-            full.set(input.subarray(row * cw * 4, (row + 1) * cw * 4), ((cy - ay + row) * aw + (cx - ax)) * 4);
-          eraseGraphCurve(full, fullOut, aw, ah, e.graph);
-          for (let row = 0; row < ch; row++)
-            patch.data.set(fullOut.subarray(((cy - ay + row) * aw + (cx - ax)) * 4, ((cy - ay + row) * aw + (cx - ax) + cw) * 4), row * cw * 4);
-          graphPatches.set(key, { w: cw, h: ch, input: new Uint8ClampedArray(input), image: patch });
-        }
-        ctx.putImageData(patch, cx, cy);
-      } else {
-        ctx.fillStyle = e.graph.bg;
-        ctx.fillRect(ax, ay, aw, ah);
-      }
-      drawGraphCurve(ctx, e.graph, ax, ay, aw, ah);
-      continue;
-    }
+    if (e.graph) continue; // drawn together above
     if (e.image) {
       const img = editImages.get(e.image);
       if (!img) continue;

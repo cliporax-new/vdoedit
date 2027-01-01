@@ -23,6 +23,11 @@ export type GraphEditData = {
   thickness: number;
   /** Background colour sampled inside the graph box. */
   bg: string;
+  /** Solid coloured curve, or the white/grey dotted (dashed) curve. */
+  kind?: "solid" | "dashed";
+  /** Dash length / gap as fractions of the graph box width (dashed only). */
+  dash?: number;
+  gap?: number;
 };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -38,6 +43,33 @@ export const rgbOf = (color: string): [number, number, number] => {
 export function isCurvePixel(r: number, g: number, b: number): boolean {
   const max = Math.max(r, g, b), min = Math.min(r, g, b);
   return max >= 110 && max - min >= 55;
+}
+
+function hueOf(r: number, g: number, b: number): number {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (!d) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+/**
+ * A pixel belongs to the recorded curve's colour family at ANY brightness:
+ * the bright core, its dark purple shade, glow and anti-aliased fringe all
+ * share the curve hue. Erasing only bright pixels left the dark shade
+ * behind as a ghost of the old curve (Emma's screenshot), so the erase mask
+ * uses this family test, never a brightness/distance cut. White/grey labels,
+ * gridlines and the dotted curve are neutral, so they never match a
+ * coloured curve; a dashed curve's family is bright neutral pixels, which
+ * never match the coloured curve either.
+ */
+export function isCurveFamilyPixel(r: number, g: number, b: number, graph: Pick<GraphEditData, "color" | "kind">): boolean {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  if (graph.kind === "dashed") return min >= 80 && max - min <= 32;
+  if (max < 28 || max - min < 12) return false;
+  const [cr, cg, cb] = rgbOf(graph.color);
+  let dh = Math.abs(hueOf(r, g, b) - hueOf(cr, cg, cb));
+  if (dh > 180) dh = 360 - dh;
+  return dh <= 58;
 }
 
 export type DetectedGraph = {
@@ -82,18 +114,44 @@ export function detectGraphCurve(data: Uint8ClampedArray | number[], w: number, 
     const d = Math.abs(r - color[0]) + Math.abs(g - color[1]) + Math.abs(b - color[2]);
     return d < 190;
   };
-  const columnY: (number | null)[] = [];
+  // Per column, group curve pixels into clusters, then follow the cluster
+  // that continues the curve from the middle outward. A plain column median
+  // jumps to the legend dot where it shares a column with the curve start,
+  // which left the real start unerased.
+  const clusters: { y: number; n: number }[][] = [];
   const runs: number[] = [];
   for (let x = 0; x < w; x++) {
-    const ys: number[] = [];
-    let run = 0, bestRun = 0;
+    const col: { y: number; n: number }[] = [];
+    let run = 0, bestRun = 0, startY = -1, lastY = -10;
     for (let y = 0; y < h; y++) {
       const i = (y * w + x) * 4;
-      if (nearCurve(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0)) { ys.push(y); run++; bestRun = Math.max(bestRun, run); }
-      else run = 0;
+      if (nearCurve(data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0)) {
+        if (y - lastY > 6) { if (startY >= 0) col.push({ y: (startY + lastY) / 2, n: lastY - startY + 1 }); startY = y; }
+        lastY = y; run++; bestRun = Math.max(bestRun, run);
+      } else run = 0;
     }
-    columnY.push(ys.length ? ys[Math.floor(ys.length / 2)] ?? null : null);
-    if (ys.length) runs.push(bestRun);
+    if (startY >= 0) col.push({ y: (startY + lastY) / 2, n: lastY - startY + 1 });
+    clusters.push(col);
+    if (col.length) runs.push(bestRun);
+  }
+  const columnY: (number | null)[] = new Array(w).fill(null);
+  const coveredCols = clusters.map((c, x) => (c.length ? x : -1)).filter(x => x >= 0);
+  if (coveredCols.length) {
+    const seedX = coveredCols[Math.floor(coveredCols.length / 2)]!;
+    const seed = [...(clusters[seedX] ?? [])].sort((a, z) => z.n - a.n)[0];
+    if (seed) {
+      columnY[seedX] = seed.y;
+      for (const dir of [1, -1] as const) {
+        let prevY = seed.y;
+        for (let x = seedX + dir; x >= 0 && x < w; x += dir) {
+          const col = clusters[x] ?? [];
+          if (!col.length) continue;
+          const near = [...col].sort((a, z) => Math.abs(a.y - prevY) - Math.abs(z.y - prevY))[0]!;
+          if (Math.abs(near.y - prevY) > Math.max(12, h * 0.08)) continue;
+          columnY[x] = near.y; prevY = near.y;
+        }
+      }
+    }
   }
   const covered = columnY.map((y, x) => (y === null ? -1 : x)).filter(x => x >= 0);
   if (covered.length < w * 0.3) return null;
@@ -128,6 +186,126 @@ export function detectGraphCurve(data: Uint8ClampedArray | number[], w: number, 
     thickness: Math.min(0.08, Math.max(0.004, thicknessPx / h)),
     bg: hex(bg),
     coverage: covered.length / w,
+  };
+}
+
+export type DetectedDashed = DetectedGraph & { dash: number; gap: number };
+
+/**
+ * Find the white/grey dotted (dashed) curve inside a graph-box crop, e.g.
+ * Instagram's "Your typical reel" line. Dashes are short bright-neutral
+ * segments chained left-to-right at a slowly changing height, spanning most
+ * of the graph. That shape separates them from axis labels and legend text
+ * (taller blobs, no long chain) and from gridlines (one very long dim run).
+ * Returns null when no clear dotted curve is there.
+ */
+export function detectDashedCurve(data: Uint8ClampedArray | number[], w: number, h: number): DetectedDashed | null {
+  if (w < 60 || h < 30) return null;
+  const bright = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    const r = data[i] ?? 0, g = data[i + 1] ?? 0, b = data[i + 2] ?? 0;
+    return Math.min(r, g, b) >= 95 && Math.max(r, g, b) - Math.min(r, g, b) <= 32;
+  };
+  // Row runs of bright neutral pixels, merged vertically into dash blobs.
+  type Seg = { x0: number; x1: number; y0: number; y1: number; n: number };
+  const segs: Seg[] = [];
+  const maxRun = Math.max(34, w * 0.1);
+  for (let y = 0; y < h; y++) {
+    let x = 0;
+    while (x < w) {
+      if (!bright(x, y)) { x++; continue; }
+      const x0 = x;
+      while (x < w && bright(x, y)) x++;
+      const x1 = x - 1, len = x1 - x0 + 1;
+      if (len < 3 || len > maxRun) continue;
+      const prev = segs.find(s => s.y1 === y - 1 && x0 <= s.x1 + 2 && x1 >= s.x0 - 2);
+      if (prev) { prev.x0 = Math.min(prev.x0, x0); prev.x1 = Math.max(prev.x1, x1); prev.y1 = y; prev.n += len; }
+      else segs.push({ x0, x1, y0: y, y1: y, n: len });
+    }
+  }
+  const maxSegH = Math.max(7, h * 0.035);
+  // A steep dash is a tall but sparse diagonal blob; labels/legend text are
+  // dense blocks. Fill ratio separates them where height alone cannot.
+  const cands = segs.filter(s => {
+    const sw = s.x1 - s.x0 + 1, sh = s.y1 - s.y0 + 1;
+    return sw >= Math.max(7, w * 0.013) && (sh <= maxSegH || (sh <= Math.max(16, h * 0.09) && s.n / (sw * sh) <= 0.45));
+  })
+    .sort((a, z) => a.x0 - z.x0);
+  // Chain segments left-to-right; the best chain spans most of the graph.
+  // A stray leading/trailing segment (legend dash sample, label) is trimmed
+  // before scoring: its height jump to the real curve is far bigger than
+  // dash-to-dash steps and its width differs from the dashes. A real dash
+  // before a crossing jump keeps its dash width, so it is never trimmed.
+  const centerY = (s: Seg) => (s.y0 + s.y1) / 2;
+  const trimChain = (chain: Seg[]): Seg[] => {
+    const out = [...chain];
+    const widths = out.map(s => s.x1 - s.x0 + 1).sort((a, z) => a - z);
+    const medianW = widths[Math.floor(widths.length / 2)] ?? 0;
+    const stray = (s: Seg, next: Seg) => Math.abs(centerY(next) - centerY(s)) > Math.max(16, h * 0.1)
+      && Math.abs((s.x1 - s.x0 + 1) - medianW) > medianW * 0.22;
+    while (out.length > 6 && stray(out[0]!, out[1]!)) out.shift();
+    while (out.length > 6 && stray(out[out.length - 1]!, out[out.length - 2]!)) out.pop();
+    return out;
+  };
+  let best: Seg[] = [];
+  for (const start of cands) {
+    const chain = [start];
+    let last = start;
+    for (;;) {
+      const next = cands
+        .filter(s => !chain.includes(s) && s.x0 > last.x0 + 3 && s.x0 - last.x1 <= Math.max(26, w * 0.13)
+          // Dy allowance grows with the gap: where the solid curve crosses
+          // and hides a dash or two, the chain must jump the crossing.
+          && Math.abs(centerY(s) - centerY(last))
+            <= Math.max(18, h * 0.14) + Math.max(0, s.x0 - last.x1) * 1.2)
+        .sort((a, z) => a.x0 - z.x0)[0];
+      if (!next) break;
+      chain.push(next); last = next;
+    }
+    const trimmed = trimChain(chain);
+    const span = trimmed.length ? trimmed[trimmed.length - 1]!.x1 - trimmed[0]!.x0 : 0;
+    const bestSpan = best.length ? (best[best.length - 1]!.x1 - best[0]!.x0) : 0;
+    if (trimmed.length >= 6 && span > bestSpan) best = trimmed;
+  }
+  if (best.length < 6) return null;
+  const x0 = best[0]!.x0, x1 = best[best.length - 1]!.x1;
+  if (x1 - x0 < w * 0.42) return null;
+  const centers = best.map(s => ({ x: (s.x0 + s.x1) / 2, y: (s.y0 + s.y1) / 2 }));
+  const COUNT = 10, points: GraphPoint[] = [];
+  for (let k = 0; k < COUNT; k++) {
+    const x = x0 + (x1 - x0) * (k / (COUNT - 1));
+    let y = centers[centers.length - 1]!.y;
+    for (let i = 0; i < centers.length - 1; i++) {
+      const a = centers[i]!, b = centers[i + 1]!;
+      if (x >= a.x && x <= b.x) { y = a.y + (b.y - a.y) * ((x - a.x) / Math.max(1, b.x - a.x)); break; }
+      if (x < a.x) { y = a.y; break; }
+    }
+    points.push({ x: clamp01(x / (w - 1)), y: clamp01(y / (h - 1)) });
+  }
+  const lens = best.map(s => s.x1 - s.x0 + 1).sort((a, z) => a - z);
+  const gaps = best.slice(1).map((s, i) => s.x0 - best[i]!.x1 - 1).filter(g => g > 0).sort((a, z) => a - z);
+  const heights = best.map(s => s.y1 - s.y0 + 1).sort((a, z) => a - z);
+  let sr = 0, sg = 0, sb = 0, n = 0;
+  for (const s of best) for (let y = s.y0; y <= s.y1; y++) for (let x = s.x0; x <= s.x1; x++) {
+    if (!bright(x, y)) continue;
+    const i = (y * w + x) * 4; sr += data[i] ?? 0; sg += data[i + 1] ?? 0; sb += data[i + 2] ?? 0; n++;
+  }
+  const bins = new Map<number, [number, number, number, number]>();
+  for (let i = 0; i < w * h; i++) {
+    const r = data[i * 4] ?? 0, g = data[i * 4 + 1] ?? 0, b = data[i * 4 + 2] ?? 0;
+    const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+    const bin = bins.get(key) ?? [0, 0, 0, 0];
+    bin[0]++; bin[1] += r; bin[2] += g; bin[3] += b; bins.set(key, bin);
+  }
+  const bgBin = [...bins.values()].sort((a, z) => z[0] - a[0])[0];
+  return {
+    points,
+    color: n ? hex([sr / n, sg / n, sb / n]) : "#e5e7eb",
+    thickness: Math.min(0.08, Math.max(0.004, (heights[Math.floor(heights.length / 2)] ?? 3) / h)),
+    bg: bgBin ? hex([bgBin[1] / bgBin[0], bgBin[2] / bgBin[0], bgBin[3] / bgBin[0]]) : "#000000",
+    coverage: (x1 - x0) / w,
+    dash: (lens[Math.floor(lens.length / 2)] ?? 10) / w,
+    gap: (gaps[Math.floor(gaps.length / 2)] ?? 8) / w,
   };
 }
 
@@ -187,12 +365,14 @@ export function curveYAt(points: GraphPoint[], x: number): number | null {
 export function eraseGraphCurve(
   input: Uint8ClampedArray, out: Uint8ClampedArray, w: number, h: number,
   graph: GraphEditData,
-) {
+): Uint8Array {
   out.set(input);
-  if (!graph.originalPoints.length) return;
-  const [cr, cg, cb] = rgbOf(graph.color);
-  const band = Math.max(3, graph.thickness * h * 1.9 + 2);
   const mask = new Uint8Array(w * h);
+  if (!graph.originalPoints.length) return mask;
+  // Wide band + colour-family mask at any brightness: the dark shade and
+  // glow around the bright core are part of the recorded curve and must go
+  // too, however far the edited curve has been bent away from them.
+  const band = Math.max(4, graph.thickness * h * 2.8 + 3);
   const xStart = Math.floor((graph.originalPoints[0]?.x ?? 0) * w - band);
   const xEnd = Math.ceil((graph.originalPoints[graph.originalPoints.length - 1]?.x ?? 1) * w + band);
   for (let x = Math.max(0, xStart); x <= Math.min(w - 1, xEnd); x++) {
@@ -201,21 +381,26 @@ export function eraseGraphCurve(
     const center = cy * (h - 1);
     for (let y = Math.max(0, Math.floor(center - band)); y <= Math.min(h - 1, Math.ceil(center + band)); y++) {
       const i = (y * w + x) * 4;
-      const r = input[i] ?? 0, g = input[i + 1] ?? 0, b = input[i + 2] ?? 0;
-      const dist = Math.abs(r - cr) + Math.abs(g - cg) + Math.abs(b - cb);
-      // Curve core + antialiased/glow fringe: saturated pixels near the line,
-      // or anything much closer to the curve colour than to the background.
-      if (dist < 260 || (isCurvePixel(r, g, b) && Math.abs(y - center) <= band)) mask[y * w + x] = 1;
+      if (isCurveFamilyPixel(input[i] ?? 0, input[i + 1] ?? 0, input[i + 2] ?? 0, graph)) mask[y * w + x] = 1;
     }
   }
-  // Grow one pixel over the halo.
-  const grown = mask.slice();
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const k = y * w + x;
-    if (mask[k]) continue;
-    if ((x > 0 && mask[k - 1]) || (x < w - 1 && mask[k + 1]) || (y > 0 && mask[k - w]) || (y < h - 1 && mask[k + w])) grown[k] = 1;
+  // Grow two pixels over the halo, but only into family-ish fringe so
+  // labels, legend and the other curve keep their edges.
+  for (let step = 0; step < 2; step++) {
+    const grown = mask.slice();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const k = y * w + x;
+      if (mask[k]) continue;
+      if (!((x > 0 && mask[k - 1]) || (x < w - 1 && mask[k + 1]) || (y > 0 && mask[k - w]) || (y < h - 1 && mask[k + w]))) continue;
+      const i = k * 4;
+      const r = input[i] ?? 0, g = input[i + 1] ?? 0, b = input[i + 2] ?? 0;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      // Faint tinted fringe next to the mask goes; clean background stays.
+      if (graph.kind === "dashed" ? min >= 55 && max - min <= 36 : max >= 20 && max - min >= 7) grown[k] = 1;
+    }
+    mask.set(grown);
   }
-  mask.set(grown);
+  const erased = mask.slice();
   // Onion-peel inpaint from the surrounding background/grid.
   let todo: number[] = [];
   for (let k = 0; k < mask.length; k++) if (mask[k]) todo.push(k);
@@ -228,7 +413,11 @@ export function eraseGraphCurve(
         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
         const q = ny * w + nx;
         if (mask[q]) continue;
-        const o = q * 4; n++; r += out[o] ?? 0; g += out[o + 1] ?? 0; b += out[o + 2] ?? 0;
+        const o = q * 4;
+        // Never inpaint FROM curve-family pixels: filling the core from its
+        // own dark fringe is what painted the ghost back in.
+        if (!erased[q] && isCurveFamilyPixel(input[o] ?? 0, input[o + 1] ?? 0, input[o + 2] ?? 0, graph)) continue;
+        n++; r += out[o] ?? 0; g += out[o + 1] ?? 0; b += out[o + 2] ?? 0;
       }
       if (!n) { left.push(k); continue; }
       const o = k * 4; out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n; out[o + 3] = 255;
@@ -240,6 +429,7 @@ export function eraseGraphCurve(
   }
   const [br, bgc, bb] = rgbOf(graph.bg);
   for (const k of todo) { const o = k * 4; out[o] = br; out[o + 1] = bgc; out[o + 2] = bb; out[o + 3] = 255; }
+  return erased;
 }
 
 /** Draw the edited smooth curve into a box at (ox, oy) sized bw x bh. */
@@ -251,15 +441,23 @@ export function drawGraphCurve(
   const px = (p: GraphPoint) => ({ x: ox + p.x * bw, y: oy + p.y * bh });
   ctx.save();
   ctx.beginPath();
-  ctx.rect(ox, oy, bw, bh);
+  // The curve may be bent/shifted past the graph box edges; only clip well
+  // outside the box so an extreme bend is never cut off mid-line.
+  ctx.rect(ox - bw * 0.4, oy - bh * 0.4, bw * 1.8, bh * 1.8);
   ctx.clip();
   ctx.strokeStyle = graph.color;
   ctx.lineWidth = Math.max(1.5, graph.thickness * bh);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  // Soft glow like the recorded retention curve.
-  ctx.shadowColor = graph.color;
-  ctx.shadowBlur = Math.max(2, graph.thickness * bh * 1.6);
+  if (graph.kind === "dashed") {
+    // Same dot-dot pattern as recorded, scaled with the box.
+    ctx.setLineDash([Math.max(3, (graph.dash ?? 0.03) * bw), Math.max(3, (graph.gap ?? 0.025) * bw)]);
+    ctx.shadowBlur = 0;
+  } else {
+    // Soft glow like the recorded retention curve.
+    ctx.shadowColor = graph.color;
+    ctx.shadowBlur = Math.max(2, graph.thickness * bh * 1.6);
+  }
   ctx.beginPath();
   const first = px(graph.points[0]!);
   ctx.moveTo(first.x, first.y);
@@ -271,20 +469,47 @@ export function drawGraphCurve(
   ctx.restore();
 }
 
+const clampRange = (v: number) => Math.min(1.3, Math.max(-0.3, v));
+
 /**
- * Bend the existing curve: pull it at grabX by dy (box fractions). The pull
- * is strongest where the finger grabbed and falls off elastically, so the
- * middle moves with the finger, the neighbourhood follows naturally and the
- * far ends stay where the recording put them — exactly like grabbing the
- * line itself, never like editing separate points.
+ * Bend the existing curve: pull it at grabX by (dx, dy) box fractions — up,
+ * down, left, right or diagonal, wherever the finger goes. The pull is
+ * strongest where the finger grabbed (that spot follows the pointer) and
+ * falls off elastically, so the neighbourhood follows naturally. Grabbing
+ * near an end moves that end too; nothing is pinned. Exactly like grabbing
+ * the line itself, never like editing separate points.
  */
-export function bendGraphCurve(points: GraphPoint[], grabX: number, dy: number, radius = 0.2): GraphPoint[] {
+export function bendGraphCurve(points: GraphPoint[], grabX: number, dx: number, dy: number, radius = 0.22): GraphPoint[] {
   const r = Math.max(0.05, radius);
   return points.map(p => {
     const d = (p.x - grabX) / r;
     const weight = Math.exp(-d * d);
-    return { x: p.x, y: clamp01(p.y + dy * weight) };
+    return { x: clampRange(p.x + dx * weight), y: clampRange(p.y + dy * weight) };
   });
+}
+
+/** Move the whole curve together (drag inside the graph / arrow buttons). */
+export function shiftGraphCurve(points: GraphPoint[], dx: number, dy: number): GraphPoint[] {
+  return points.map(p => ({ x: clampRange(p.x + dx), y: clampRange(p.y + dy) }));
+}
+
+/**
+ * Nearest spot on the smooth curve to a box-fraction point. `aspect` is
+ * boxWidth/boxHeight in pixels so distances compare fairly on screen.
+ * Used to grab the line and to pick whichever curve a click landed on.
+ */
+export function distanceToCurve(points: GraphPoint[], p: GraphPoint, aspect = 1): { dist: number; x: number; y: number } {
+  let best = { dist: Infinity, x: points[0]?.x ?? 0, y: points[0]?.y ?? 0 };
+  for (const s of curveSegments(points)) {
+    for (let k = 0; k <= 20; k++) {
+      const t = k / 20, u = 1 - t;
+      const x = u * u * u * s.p0.x + 3 * u * u * t * s.c1.x + 3 * u * t * t * s.c2.x + t * t * t * s.p1.x;
+      const y = u * u * u * s.p0.y + 3 * u * u * t * s.c1.y + 3 * u * t * t * s.c2.y + t * t * t * s.p1.y;
+      const dist = Math.hypot((x - p.x) * aspect, y - p.y);
+      if (dist < best.dist) best = { dist, x, y };
+    }
+  }
+  return best;
 }
 
 export type GraphBox = { x: number; y: number; w: number; h: number };
@@ -349,4 +574,50 @@ export function findGraphCurve(
     points: local, originalPoints: local.map(p => ({ ...p })),
     color: found.color, thickness: found.thickness * crop.box.h / box.h, bg: found.bg,
   } };
+}
+
+/**
+ * Find every editable curve in the graph: the solid coloured curve and the
+ * dotted (dashed) curve when present. Both share one graph box so they
+ * track together and each can be bent/shifted without disturbing the other.
+ */
+export function findGraphCurves(
+  data: Uint8ClampedArray | number[], w: number, h: number, hint?: GraphBox,
+): { box: GraphBox; graph: GraphEditData }[] {
+  const solid = findGraphCurve(data, w, h, hint) ?? (hint ? findGraphCurve(data, w, h) : null);
+  const out: { box: GraphBox; graph: GraphEditData }[] = [];
+  if (solid) out.push({ box: solid.box, graph: { ...solid.graph, kind: "solid" } });
+  // Dashed curve: look inside the solid curve's box (same graph), else the
+  // hint region, else the whole frame.
+  const region = solid?.box ?? hint ?? { x: 0, y: 0, w: 1, h: 1 };
+  const crop = cropRgba(data, w, h, region);
+  const dashed = detectDashedCurve(crop.data, crop.w, crop.h);
+  if (dashed) {
+    let box = crop.box, points = dashed.points;
+    if (!solid && !hint) {
+      // No solid curve/labels to anchor the box: wrap the dotted curve with
+      // room on the left for its axis labels, like the solid finder does.
+      const framePts = points.map(p => ({ x: box.x + p.x * box.w, y: box.y + p.y * box.h }));
+      const spanX = Math.max(0.05, framePts[framePts.length - 1]!.x - framePts[0]!.x);
+      const minY = Math.min(...framePts.map(p => p.y)), maxY = Math.max(...framePts.map(p => p.y));
+      const spanY = Math.max(0.03, maxY - minY);
+      const tight: GraphBox = {
+        x: Math.max(0, framePts[0]!.x - spanX * 0.22),
+        y: Math.max(0, minY - Math.max(0.035, spanY * 0.22)), w: 0, h: 0,
+      };
+      tight.w = Math.min(1, framePts[framePts.length - 1]!.x + spanX * 0.03) - tight.x;
+      tight.h = Math.min(1, maxY + Math.max(0.035, spanY * 0.22)) - tight.y;
+      points = framePts.map(p => ({ x: clamp01((p.x - tight.x) / tight.w), y: clamp01((p.y - tight.y) / tight.h) }));
+      box = tight;
+    }
+    out.push({
+      box,
+      graph: {
+        points, originalPoints: points.map(p => ({ ...p })),
+        color: dashed.color, thickness: dashed.thickness * crop.box.h / box.h, bg: dashed.bg,
+        kind: "dashed", dash: dashed.dash * crop.box.w / box.w, gap: dashed.gap * crop.box.w / box.w,
+      },
+    });
+  }
+  return out;
 }

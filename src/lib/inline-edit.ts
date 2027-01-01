@@ -1,6 +1,6 @@
 import { barBounds } from "./bar-gestures";
 import { parsePercent, posAt, type Edit } from "./text-edit";
-import { curveYAt } from "./graph-edit";
+import { distanceToCurve } from "./graph-edit";
 
 /**
  * Pure helpers for tap-to-edit on the video itself. The overlay draws in
@@ -155,18 +155,19 @@ export function inlineGraphBoxes(edits: Edit[], t: number): InlineBox[] {
 }
 
 /**
- * Clicking the curve itself selects the graph. The tap must land near the
- * edited curve line (generous vertical pad for fingers); axis labels inside
+ * Clicking a curve itself selects that curve — solid or dotted, whichever
+ * the tap landed nearest (generous pad for fingers). Axis labels inside
  * the graph box still open their own text editor instead.
  */
-export function hitGraphBox(graphs: InlineBox[], x: number, y: number, padY = 0.03): InlineBox | null {
+export function hitGraphBox(graphs: InlineBox[], x: number, y: number, padY = 0.035): InlineBox | null {
+  let best: { box: InlineBox; dist: number } | null = null;
   for (const b of graphs) {
     if (!b.edit.graph) continue;
-    const localX = (x - b.x) / Math.max(1e-6, b.w);
-    if (localX < -0.02 || localX > 1.02) continue;
-    const curveY = curveYAt(b.edit.graph.points, Math.min(1, Math.max(0, localX)));
-    if (curveY === null) continue;
-    if (Math.abs(y - (b.y + curveY * b.h)) <= padY) return b;
+    const local = { x: (x - b.x) / Math.max(1e-6, b.w), y: (y - b.y) / Math.max(1e-6, b.h) };
+    if (local.x < -0.05 || local.x > 1.05 || local.y < -0.1 || local.y > 1.1) continue;
+    const near = distanceToCurve(b.edit.graph.points, local, b.w / Math.max(1e-6, b.h));
+    const distFrame = near.dist * b.h;
+    if (distFrame <= padY && (!best || distFrame < best.dist)) best = { box: b, dist: distFrame };
   }
-  return null;
+  return best?.box ?? null;
 }
